@@ -60,6 +60,18 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .custom-leaflet-pin { background: transparent; border: none; }
+    body.driver-route-only > nav { display: none !important; }
+    body.driver-route-only #view-client { display: none !important; }
+    body.driver-route-only #view-admin { background: #f1f5f9 !important; }
+    body.driver-route-only #view-admin > div { max-width: 72rem; padding-top: 1rem !important; padding-bottom: 1.25rem !important; }
+    body.driver-route-only #view-admin > div > div:nth-child(1),
+    body.driver-route-only #view-admin > div > div:nth-child(2) { display: none !important; }
+    body.driver-route-only #adminPanel-pos,
+    body.driver-route-only #adminPanel-orders,
+    body.driver-route-only #adminPanel-cms { display: none !important; }
+    body.driver-route-only #adminPanel-driver { display: block !important; }
+    body.driver-route-only #adminPanel-driver > div:nth-child(2) { display: none !important; }
+    body.driver-route-only #adminPanel-driver > div:first-child > div:last-child { display: none !important; }
 
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(10px); }
@@ -965,6 +977,10 @@
       isAdminUnlocked = true;
       switchView('admin', true);
       switchAdminTab('driver');
+      document.body.classList.add('driver-route-only');
+      ['view-client', 'view-pos', 'adminHeaderStats', 'adminTabs'].forEach(id => {
+        document.getElementById(id)?.classList.add('hidden');
+      });
     }
 
     function getDevWhatsAppUrl(customMessage = DEV_WHATSAPP_MESSAGE) {
@@ -1920,19 +1936,17 @@
     }
 
     function copyDriverLink() {
-      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
       const link = getDriverLink();
       if (!link) {
         const input = document.getElementById('driverLinkPreviewInput');
         if (input) input.value = '';
         return showToast('Configura primero la URL pública de la web en CMS', 'error');
       }
-      const payload = assigned.length ? buildDriverRouteSummaryText(assigned) : link;
       const input = document.getElementById('driverLinkPreviewInput');
       if (input) input.value = link;
       try {
         const ta = document.createElement('textarea');
-        ta.value = payload;
+        ta.value = link;
         document.body.appendChild(ta);
         ta.select();
         document.execCommand('copy');
