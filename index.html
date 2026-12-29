@@ -445,6 +445,9 @@
             <i data-lucide="palette" class="w-4 h-4"></i> CMS
           </button>
         </div>
+        <button type="button" id="adminSoundBtn" onclick="toggleOrderSound()" class="shrink-0 text-xs font-bold text-slate-600 hover:text-fresa-700 px-3 py-1.5 rounded-full hover:bg-fresa-50 flex items-center gap-1">
+          <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> <span>Sonido activo</span>
+        </button>
         <button type="button" onclick="lockAdminSession()" class="shrink-0 text-xs font-bold text-slate-600 hover:text-rose-600 px-3 py-1.5 rounded-full hover:bg-rose-50 flex items-center gap-1">
           <i data-lucide="lock" class="w-3.5 h-3.5"></i> Bloquear
         </button>
@@ -695,6 +698,10 @@
     let supabaseClient = null;
     let supabaseStatus = { state: 'connecting', label: 'Supabase: conectando...' };
     let saveStateTimer = null;
+    let orderSoundEnabled = localStorage.getItem('beli_order_sound') !== 'off';
+    let orderAudioContext = null;
+    let orderSoundInitialized = false;
+    let knownSupabaseOrderIds = new Set();
 
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
@@ -717,6 +724,54 @@
           mode === 'fallback' ? 'bg-amber-500' : 'bg-rose-500'
         );
       }
+    }
+
+    function ensureOrderAudio() {
+      if (!orderAudioContext) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) orderAudioContext = new AudioContext();
+      }
+      if (orderAudioContext?.state === 'suspended') orderAudioContext.resume();
+      orderSoundInitialized = true;
+    }
+
+    function playOrderAlert(repeat = 2) {
+      if (!orderSoundEnabled) return;
+      ensureOrderAudio();
+      if (!orderAudioContext) return;
+      const now = orderAudioContext.currentTime;
+      for (let i = 0; i < repeat; i++) {
+        [880, 1174].forEach((frequency, toneIndex) => {
+          const oscillator = orderAudioContext.createOscillator();
+          const gain = orderAudioContext.createGain();
+          const start = now + i * 0.42 + toneIndex * 0.11;
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(frequency, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+          oscillator.connect(gain);
+          gain.connect(orderAudioContext.destination);
+          oscillator.start(start);
+          oscillator.stop(start + 0.17);
+        });
+      }
+    }
+
+    function toggleOrderSound() {
+      ensureOrderAudio();
+      orderSoundEnabled = !orderSoundEnabled;
+      localStorage.setItem('beli_order_sound', orderSoundEnabled ? 'on' : 'off');
+      updateOrderSoundButton();
+      if (orderSoundEnabled) playOrderAlert(1);
+      showToast(orderSoundEnabled ? '🔔 Alarma de pedidos activada' : '🔕 Alarma de pedidos desactivada');
+    }
+
+    function updateOrderSoundButton() {
+      const btn = document.getElementById('adminSoundBtn');
+      if (!btn) return;
+      btn.innerHTML = `<i data-lucide="${orderSoundEnabled ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5"></i> <span>${orderSoundEnabled ? 'Sonido activo' : 'Sonido apagado'}</span>`;
+      safeIcons();
     }
 
     const ZACAPA_CENTER = [14.9722, -89.5306];
@@ -987,6 +1042,72 @@
       renderClientView();
       setSupabaseStatus(supabaseStatus.state, supabaseStatus.label);
       setTimeout(openSharedRouteInDriver, 100);
+      initializeOrderNotifications();
+    }
+
+    function mapSupabaseOrderRow(r) {
+      return {
+        id: Number(r.id),
+        customer: r.customer || 'Cliente',
+        phone: r.phone || '',
+        reference: r.reference || '',
+        note: r.note || '',
+        payment: r.payment || 'Efectivo contra entrega',
+        status: r.status || 'Nuevo',
+        lat: Number(r.lat) || ZACAPA_CENTER[0],
+        lng: Number(r.lng) || ZACAPA_CENTER[1],
+        items: Array.isArray(r.items) ? r.items : [],
+        total: Number(r.total) || 0,
+        createdAt: r.created_at_label || ''
+      };
+    }
+
+    function handleNewSupabaseOrder(row) {
+      const order = mapSupabaseOrderRow(row);
+      if (!knownSupabaseOrderIds.has(order.id)) {
+        knownSupabaseOrderIds.add(order.id);
+        if (isAdminUnlocked) {
+          const existing = state.orders.find(o => Number(o.id) === order.id);
+          if (!existing) {
+            state.orders.unshift(order);
+            state.nextOrderId = Math.max(state.nextOrderId || 104, order.id + 1);
+            writeLocalBackup(state);
+            renderAdminOrders();
+            renderAdminStats();
+            playOrderAlert(3);
+            showToast(`🍓 Nuevo pedido #${order.id} de ${order.customer}`);
+          }
+        }
+      }
+    }
+
+    async function pollSupabaseOrders() {
+      if (!supabaseClient) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from(SUPABASE_ORDERS_TABLE)
+          .select('*')
+          .order('id', { ascending: false })
+          .limit(100);
+        if (!error && Array.isArray(data)) data.forEach(handleNewSupabaseOrder);
+      } catch (_err) {}
+    }
+
+    function initializeOrderNotifications() {
+      state.orders.forEach(order => knownSupabaseOrderIds.add(Number(order.id)));
+      updateOrderSoundButton();
+
+      if (supabaseClient) {
+        supabaseClient
+          .channel('beli-new-orders')
+          .on('postgres_changes', {
+            event: 'INSERT',
+            schema: 'public',
+            table: SUPABASE_ORDERS_TABLE
+          }, payload => handleNewSupabaseOrder(payload.new))
+          .subscribe();
+        setInterval(pollSupabaseOrders, 15000);
+      }
     }
 
     function applySharedRouteFromUrl() {
@@ -1719,6 +1840,7 @@
       state.orders.unshift(order);
       state.selectedOrderIds.unshift(order.id);
       saveState();
+      playOrderAlert(2);
       const synced = await syncOrderToSupabase(order);
 
       cart = [];
@@ -2631,6 +2753,10 @@
       switchView('client');
       try { startHeroCanvas(); } catch (_err) {}
       safeIcons();
+      updateOrderSoundButton();
+      ['pointerdown', 'keydown'].forEach(type => {
+        window.addEventListener(type, ensureOrderAudio, { once: true, passive: true });
+      });
       loadInitialStateFromSupabase();
     });
   </script>
