@@ -72,6 +72,31 @@
     body.driver-route-only #adminPanel-driver { display: block !important; }
     body.driver-route-only #adminPanel-driver > div:nth-child(2) { display: none !important; }
     body.driver-route-only #adminPanel-driver > div:first-child > div:last-child { display: none !important; }
+    #driverMap.driver-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      z-index: 9999 !important;
+      border-radius: 0 !important;
+      background: #fff;
+    }
+    #driverMapExitBtn {
+      position: fixed;
+      right: 12px;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      z-index: 10001;
+      border: 0;
+      border-radius: 9999px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35);
+    }
+    body.driver-map-fullscreen { overflow: hidden !important; }
 
     @keyframes fadeUp {
       from { opacity: 0; transform: translateY(10px); }
@@ -509,6 +534,9 @@
             <span id="driverGpsStatus" class="text-[11px] font-semibold text-slate-600">📡 GPS: usando ubicación base Zacapa</span>
             <button type="button" onclick="toggleDriverLiveGPS(true)" class="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95">
               <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Seguir mi GPS
+            </button>
+            <button type="button" id="driverFullscreenBtn" onclick="toggleDriverFullscreen()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95" aria-label="Ampliar mapa a pantalla completa">
+              <i data-lucide="maximize" class="w-3.5 h-3.5"></i> <span>Pantalla completa</span>
             </button>
           </div>
           <div id="driverMap" class="w-full h-64 sm:h-72 rounded-3xl z-0 flex items-center justify-center bg-slate-50"></div>
@@ -2001,6 +2029,38 @@
     function setDriverGpsStatus(text) {
       const el = document.getElementById('driverGpsStatus');
       if (el) el.textContent = text;
+    }
+
+    function toggleDriverFullscreen() {
+      const mapEl = document.getElementById('driverMap');
+      const btn = document.getElementById('driverFullscreenBtn');
+      if (!mapEl) return;
+      const isFullscreen = mapEl.classList.toggle('driver-fullscreen');
+      document.body.classList.toggle('driver-map-fullscreen', isFullscreen);
+      let exitBtn = document.getElementById('driverMapExitBtn');
+      if (isFullscreen && !exitBtn) {
+        exitBtn = document.createElement('button');
+        exitBtn.id = 'driverMapExitBtn';
+        exitBtn.type = 'button';
+        exitBtn.textContent = 'Salir';
+        exitBtn.setAttribute('aria-label', 'Salir de pantalla completa');
+        exitBtn.onclick = toggleDriverFullscreen;
+        document.body.appendChild(exitBtn);
+      } else if (!isFullscreen && exitBtn) {
+        exitBtn.remove();
+      }
+      if (btn) {
+        btn.innerHTML = `<i data-lucide="${isFullscreen ? 'minimize' : 'maximize'}" class="w-3.5 h-3.5"></i> <span>${isFullscreen ? 'Salir' : 'Pantalla completa'}</span>`;
+        safeIcons();
+      }
+      setTimeout(() => {
+        if (driverMap) {
+          driverMap.invalidateSize();
+          if (isFullscreen) driverMap.fitBounds(state.orders
+            .filter(o => state.selectedOrderIds.includes(o.id))
+            .map(o => [Number(o.lat), Number(o.lng)]), { padding: [30, 30] });
+        }
+      }, 180);
     }
 
     function toggleDriverLiveGPS(centerNow = false) {
