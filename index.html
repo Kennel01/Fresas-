@@ -554,6 +554,7 @@
             <input id="cmsTiktok" oninput="updateCmsField('tiktokUrl', this.value)" placeholder="URL de TikTok" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
             <input id="cmsInstagram" oninput="updateCmsField('instagramUrl', this.value)" placeholder="URL de Instagram" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
             <input id="cmsWaze" oninput="updateCmsField('wazeUrl', this.value)" placeholder="Enlace de Waze" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300 md:col-span-2" />
+            <input id="cmsPublicWebUrl" oninput="updateCmsField('publicWebUrl', this.value.trim())" placeholder="URL pública de la web (https://...)" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300 md:col-span-2" />
           </div>
 
           <div class="p-4 rounded-3xl border border-fresa-200 bg-fresa-50/60 space-y-3">
@@ -645,7 +646,7 @@
     // SUPABASE CONFIGURATION & CLIENT
     // =========================================================
     const SUPABASE_URL = 'https://vacdevbumyeyiwqpsdnu.supabase.co';
-    const SUPABASE_PUBLISHABLE_KEY = 'Sb_publishable_npac1tTGzfmkOzxNy3J7Tg_mXYSJ--t';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_npac1tTGzfmkOzxNy3J7Tg_mXYSJ--t';
     const SUPABASE_BUCKET = 'beli-fresitas';
     const SUPABASE_STATE_TABLE = 'app_state';
     const SUPABASE_ORDERS_TABLE = 'orders';
@@ -708,6 +709,7 @@
         tiktokUrl: 'https://www.tiktok.com/@beli.fresitas',
         instagramUrl: 'https://www.instagram.com/beli.fresitas',
         wazeUrl: 'https://waze.com/ul?ll=14.9722,-89.5306&navigate=yes',
+        publicWebUrl: 'https://beli-fresitaskd.vercel.app',
         deliveryFee: 10,
         deliveryRadiusKm: 10,
         deliveryFeeInside: 10,
@@ -886,6 +888,9 @@
 
       if (!supabaseClient) {
         setSupabaseStatus('fallback', 'Supabase: modo local');
+        applySharedRouteFromUrl();
+        renderClientView();
+        setTimeout(openSharedRouteInDriver, 100);
         return;
       }
 
@@ -935,11 +940,31 @@
         setSupabaseStatus('fallback', 'Supabase: fallback local');
       }
 
+      applySharedRouteFromUrl();
       selectedBuilderSize = state.builderSizes[0]?.id || 'sz1';
       selectedBuilderBase = state.builderBases[0]?.id || 'b1';
       checkoutCoords = { lat: getBusinessOrigin().lat, lng: getBusinessOrigin().lng };
       renderClientView();
       setSupabaseStatus(supabaseStatus.state, supabaseStatus.label);
+      setTimeout(openSharedRouteInDriver, 100);
+    }
+
+    function applySharedRouteFromUrl() {
+      const idsParam = new URLSearchParams(window.location.search).get('ruta');
+      if (!idsParam) return;
+      const ids = idsParam.split(',').map(id => Number(id)).filter(Number.isFinite);
+      const validIds = ids.filter(id => state.orders.some(order => Number(order.id) === id));
+      if (validIds.length) {
+        state.selectedOrderIds = validIds;
+        writeLocalBackup(state);
+      }
+    }
+
+    function openSharedRouteInDriver() {
+      if (!new URLSearchParams(window.location.search).has('ruta')) return;
+      isAdminUnlocked = true;
+      switchView('admin', true);
+      switchAdminTab('driver');
     }
 
     function getDevWhatsAppUrl(customMessage = DEV_WHATSAPP_MESSAGE) {
@@ -1852,8 +1877,19 @@
     }
 
     function getDriverLink() {
-      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
-      return `${origin}${window.location.pathname}?ruta=${encodeURIComponent(state.selectedOrderIds.join(','))}`;
+      const configuredUrl = String(state.cms?.publicWebUrl || '').trim();
+      const isLocalhost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+      if (configuredUrl) {
+        try {
+          const url = new URL(configuredUrl);
+          url.search = '';
+          url.hash = '';
+          url.searchParams.set('ruta', state.selectedOrderIds.join(','));
+          return url.toString();
+        } catch (_err) {}
+      }
+      if (isLocalhost) return '';
+      return `${window.location.origin}${window.location.pathname}?ruta=${encodeURIComponent(state.selectedOrderIds.join(','))}`;
     }
 
     function buildDriverRouteSummaryText(assigned) {
@@ -1873,14 +1909,24 @@
     }
 
     function shareDriverRouteWhatsApp() {
-      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+      const assigned = state.orders.filter(o =>
+        state.selectedOrderIds.includes(o.id) &&
+        Number.isFinite(Number(o.lat)) &&
+        Number.isFinite(Number(o.lng))
+      );
       if (!assigned.length) return showToast('Selecciona al menos un pedido', 'error');
+      if (!getDriverLink()) return showToast('Configura primero la URL pública de la web en CMS', 'error');
       window.open(`https://wa.me/?text=${encodeURIComponent(buildDriverRouteSummaryText(assigned))}`, '_blank');
     }
 
     function copyDriverLink() {
       const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
       const link = getDriverLink();
+      if (!link) {
+        const input = document.getElementById('driverLinkPreviewInput');
+        if (input) input.value = '';
+        return showToast('Configura primero la URL pública de la web en CMS', 'error');
+      }
       const payload = assigned.length ? buildDriverRouteSummaryText(assigned) : link;
       const input = document.getElementById('driverLinkPreviewInput');
       if (input) input.value = link;
@@ -1900,8 +1946,19 @@
     function openGoogleMapsMultiStop() {
       const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
       if (!assigned.length) return showToast('No hay paradas seleccionadas', 'error');
-      const waypoints = assigned.map(o => `${o.lat},${o.lng}`).join('/');
-      window.open(`https://www.google.com/maps/dir/${waypoints}`, '_blank');
+      const validStops = assigned.filter(o => Number.isFinite(Number(o.lat)) && Number.isFinite(Number(o.lng)));
+      if (!validStops.length) return showToast('Las paradas no tienen coordenadas válidas', 'error');
+      const origin = `${driverCoords.lat},${driverCoords.lng}`;
+      const destination = `${validStops.at(-1).lat},${validStops.at(-1).lng}`;
+      const intermediate = validStops.slice(0, -1).map(o => `${o.lat},${o.lng}`);
+      const params = new URLSearchParams({
+        api: '1',
+        origin,
+        destination,
+        travelmode: 'driving'
+      });
+      if (intermediate.length) params.set('waypoints', intermediate.join('|'));
+      window.open(`https://www.google.com/maps/dir/?${params.toString()}`, '_blank');
     }
 
     function createDriverLogoIcon() {
@@ -1933,6 +1990,10 @@
     }
 
     function toggleDriverLiveGPS(centerNow = false) {
+      if (!window.isSecureContext) {
+        setDriverGpsStatus('⚠️ GPS requiere HTTPS o localhost');
+        return showToast('Abre la web por HTTPS para activar el GPS', 'error');
+      }
       if (!navigator.geolocation) {
         setDriverGpsStatus('⚠️ GPS no soportado en este dispositivo');
         return showToast('GPS no disponible', 'error');
@@ -1992,7 +2053,11 @@
         driverMap.invalidateSize();
         driverLayerGroup.clearLayers();
 
-        const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+        const assigned = state.orders.filter(o =>
+          state.selectedOrderIds.includes(o.id) &&
+          Number.isFinite(Number(o.lat)) &&
+          Number.isFinite(Number(o.lng))
+        );
         const driverPt = [driverCoords.lat, driverCoords.lng];
 
         const driverMarker = L.marker(driverPt, { icon: createDriverLogoIcon(), zIndexOffset: 1000 })
@@ -2084,7 +2149,8 @@
         cmsDeliveryOutside: c.deliveryFeeOutside ?? ((c.deliveryFee ?? 10) * 2),
         cmsDeliveryRadius: c.deliveryRadiusKm ?? 10, cmsAddress: c.address, cmsHours: c.hours,
         cmsPhone: c.phone, cmsAdminPin: c.adminPin || DEFAULT_ADMIN_PIN,
-        cmsTiktok: c.tiktokUrl, cmsInstagram: c.instagramUrl, cmsWaze: c.wazeUrl
+        cmsTiktok: c.tiktokUrl, cmsInstagram: c.instagramUrl, cmsWaze: c.wazeUrl,
+        cmsPublicWebUrl: c.publicWebUrl || ''
       };
       Object.entries(map).forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; });
       const heroPrev = document.getElementById('cmsHeroImgPreview');
