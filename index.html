@@ -1,0 +1,2216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e11d48" />
+  <title>Beli Fresitas • Tienda, Admin &amp; Repartidor (Zacapa)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fredoka', 'sans-serif'],
+            sans: ['Poppins', 'sans-serif'],
+          },
+          colors: {
+            fresa: {
+              50: '#fff7f9',
+              100: '#fde2e9',
+              200: '#fbc5d4',
+              300: '#f89cb8',
+              400: '#f46794',
+              500: '#ec3972',
+              600: '#e11d48',
+              700: '#be123c',
+              800: '#881337',
+            },
+            crema: '#fff7f9',
+          },
+          boxShadow: {
+            soft: '0 16px 34px -14px rgba(190, 18, 60, 0.24)',
+            card: '0 10px 24px -12px rgba(136, 19, 55, 0.14)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Poppins', sans-serif;
+      background-color: #fff7f9;
+      color: #3b0d1d;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .font-display { font-family: 'Fredoka', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .custom-leaflet-pin { background: transparent; border: none; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fadeUp { animation: fadeUp 0.24s ease-out forwards; }
+
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-6px) scale(1.02); }
+    }
+    .animate-float-logo { animation: floatLogo 3.6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-fresa-200 selection:text-fresa-800">
+
+  <!-- Celebration Canvas -->
+  <canvas id="celebrationCanvas" class="fixed inset-0 pointer-events-none z-[130] hidden"></canvas>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[140] flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+
+  <!-- Top Header -->
+  <nav class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-fresa-100">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <button type="button" onclick="switchView('client')" class="flex items-center gap-2.5 min-w-0 text-left">
+        <span class="w-10 h-10 rounded-full overflow-hidden bg-fresa-100 border-2 border-fresa-200 flex items-center justify-center shrink-0">
+          <img id="navLogoImg" src="" alt="Logo Beli Fresitas" class="w-full h-full object-cover hidden" onerror="this.classList.add('hidden')" />
+          <span id="navLogoFallback" class="text-xl">🍓</span>
+        </span>
+        <div class="leading-tight min-w-0">
+          <span id="navBrandName" class="font-display font-bold text-fresa-700 text-sm sm:text-base block truncate">Beli Fresitas</span>
+          <span class="text-[11px] font-medium text-rose-900/65 block truncate">@beli.fresitas • Barrio La Reforma, Zacapa</span>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-1.5 bg-fresa-50 p-1 rounded-full border border-fresa-200/80 shrink-0">
+        <button type="button" id="tabBtn-client" onclick="switchView('client')" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-fresa-600 text-white shadow-xs transition-all active:scale-95">
+          Tienda
+        </button>
+        <button
+          type="button"
+          id="tabBtn-admin"
+          onclick="switchView('admin')"
+          aria-label="Acceso bloqueado"
+          title="Acceso bloqueado"
+          class="w-9 h-9 rounded-full text-rose-900/75 hover:text-fresa-700 hover:bg-white transition-all flex items-center justify-center active:scale-95"
+        >
+          <i id="adminLockIcon" data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ========================================================= -->
+  <!-- CLIENT STOREFRONT                                         -->
+  <!-- ========================================================= -->
+  <section id="view-client" class="flex-1">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4">
+      <header class="relative overflow-hidden bg-gradient-to-br from-fresa-100 via-fresa-50 to-fresa-200 border border-fresa-200/90 rounded-[2rem] sm:rounded-[2.25rem] shadow-soft min-h-[124px] sm:min-h-[140px] flex items-center">
+        <img
+          id="heroBannerImg"
+          src="https://placehold.co/1600x480/fde2e9/e11d48?text=Beli+Fresitas+%E2%80%A2+Zacapa"
+          alt="Banner Beli Fresitas"
+          class="absolute inset-0 w-full h-full object-cover"
+          onerror="this.src='https://placehold.co/1600x480/fde2e9/e11d48?text=Beli+Fresitas+%E2%80%A2+Zacapa'"
+        />
+        <div class="absolute inset-0 bg-gradient-to-t from-rose-950/75 via-rose-900/40 to-rose-950/35 pointer-events-none"></div>
+        <canvas id="heroCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <div class="relative z-10 w-full px-3.5 sm:px-6 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 text-center sm:text-left">
+          <div class="flex items-center gap-2.5">
+            <div class="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center animate-float-logo shrink-0">
+              <canvas id="logoOrbitCanvas" width="140" height="140" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+              <div class="relative z-10 w-11 h-11 sm:w-13 sm:h-13 rounded-full overflow-hidden border-2 border-white shadow-xl bg-white flex items-center justify-center">
+                <img id="heroLogoImg" src="" alt="Logo Beli Fresitas" class="w-full h-full object-cover hidden" onerror="this.classList.add('hidden')" />
+                <span id="heroLogoFallback" class="font-display font-bold text-fresa-700 text-[9px] px-1 leading-tight text-center">Beli Fresitas</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[11px] font-semibold text-white">
+              <span class="bg-rose-950/75 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-white/25">
+                📍 <span id="heroAddress">Barrio La Reforma, Zacapa</span>
+              </span>
+              <span class="bg-white/95 text-fresa-700 px-2.5 py-0.5 rounded-full font-bold shadow-xs">
+                <span id="heroHours">Lun a Sáb • 2:00 pm a 8:30 pm</span>
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-1.5 shrink-0">
+            <a id="heroCallBtn" href="tel:+50232891585" class="bg-rose-950/85 hover:bg-rose-950 text-white font-bold px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 border border-white/20 transition-all active:scale-95">
+              <i data-lucide="phone" class="w-3 h-3"></i>
+              <span>Llamar</span>
+            </a>
+            <a id="heroTiktokBtn" href="https://www.tiktok.com/@beli.fresitas" target="_blank" rel="noopener noreferrer" class="bg-black/85 hover:bg-black text-white font-bold px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 border border-white/20 transition-all active:scale-95">
+              <i data-lucide="music-2" class="w-3 h-3"></i>
+              <span>TikTok</span>
+            </a>
+            <a id="heroInstagramBtn" href="https://www.instagram.com/beli.fresitas" target="_blank" rel="noopener noreferrer" class="bg-gradient-to-r from-fresa-600 to-amber-500 hover:brightness-110 text-white font-bold px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 border border-white/25 transition-all active:scale-95">
+              <i data-lucide="instagram" class="w-3 h-3"></i>
+              <span>Instagram</span>
+            </a>
+            <a id="heroWazeBtn" href="https://waze.com/ul?ll=14.9722,-89.5306&navigate=yes" target="_blank" rel="noopener noreferrer" class="bg-sky-500 hover:bg-sky-600 text-white font-bold px-2.5 py-1.5 rounded-full text-[11px] flex items-center gap-1 border border-white/25 transition-all active:scale-95">
+              <i data-lucide="navigation" class="w-3 h-3"></i>
+              <span>Waze</span>
+            </a>
+          </div>
+        </div>
+      </header>
+    </div>
+
+    <main class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+      <!-- 3-Step Builder: Arma tu Vaso -->
+      <section id="cupBuilderSection" class="bg-white rounded-[2rem] border border-fresa-200/80 shadow-card p-4 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-fresa-700 bg-fresa-100 px-3 py-1 rounded-full">Personalizado</span>
+            <h2 class="font-display text-xl sm:text-2xl font-bold text-fresa-800 mt-1.5">Arma tu Vaso</h2>
+          </div>
+          <div class="text-right bg-fresa-50 px-3.5 py-2 rounded-2xl border border-fresa-100">
+            <p class="text-[10px] font-semibold text-rose-900/60">Total del vaso</p>
+            <p id="builderTotalPrice" class="font-display text-lg sm:text-2xl font-bold text-fresa-600">Q25.00</p>
+          </div>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <p class="text-xs font-bold text-fresa-800 mb-2">1. Elige el tamaño</p>
+            <div id="builderSizesList" class="grid grid-cols-3 gap-2 sm:gap-3"></div>
+          </div>
+
+          <div>
+            <p class="text-xs font-bold text-fresa-800 mb-2">2. Elige crema o base</p>
+            <div id="builderBasesList" class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3"></div>
+          </div>
+
+          <div>
+            <p class="text-xs font-bold text-fresa-800 mb-2">3. Toppings extras</p>
+            <div id="builderToppingsList" class="grid grid-cols-3 gap-2 sm:gap-3"></div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-fresa-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p id="builderSummaryText" class="text-xs font-semibold text-rose-950/80"></p>
+          <button type="button" onclick="addCustomCupToCart()" class="bg-gradient-to-r from-fresa-600 to-rose-600 hover:from-fresa-700 hover:to-rose-700 text-white font-bold px-5 py-3 rounded-full shadow-soft text-xs sm:text-sm active:scale-95 transition-all shrink-0">
+            Agregar mi vaso al carrito
+          </button>
+        </div>
+      </section>
+
+      <!-- 3-Column Compact Catalog -->
+      <section class="space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 id="menuSectionTitle" class="font-display text-xl sm:text-2xl font-bold text-fresa-800">Nuestros Antojos Especiales</h2>
+          <div id="categoryFilters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+        </div>
+        <div id="clientProductsGrid" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
+      </section>
+
+      <!-- Inline Checkout (#mi-pedido) -->
+      <section id="mi-pedido" class="bg-white rounded-[2rem] border border-fresa-200/90 shadow-card p-4 sm:p-6 space-y-5 scroll-mt-20">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-2xl font-bold text-fresa-800">Mi Pedido</h2>
+            <p class="text-xs text-rose-900/70">Envíos en Zacapa • Arrastra o toca el mapa para fijar tu pin</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-5 space-y-3">
+            <div id="inlineCartItems" class="space-y-2"></div>
+            <div class="bg-fresa-50 rounded-2xl p-4 border border-fresa-200/70 space-y-1.5 text-xs font-semibold">
+              <div class="flex justify-between"><span>Subtotal</span><span id="inlineSubtotal">Q0.00</span></div>
+              <div class="flex justify-between"><span id="inlineDeliveryLabel">Envío (burbuja)</span><span id="inlineDelivery">Q0.00</span></div>
+              <div class="flex justify-between text-base font-extrabold text-fresa-800 pt-2 border-t border-fresa-200">
+                <span>Total</span><span id="inlineGrandTotal">Q0.00</span>
+              </div>
+            </div>
+            <div id="orderConfirmationBanner" class="hidden bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-3.5 text-xs space-y-1"></div>
+          </div>
+
+          <div class="lg:col-span-7 space-y-3">
+            <div class="bg-fresa-50 p-3.5 rounded-2xl border border-fresa-200/80">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-bold text-fresa-800">Pin GPS en Zacapa (Prioridad)</span>
+                <button type="button" onclick="useCustomerGPS()" class="bg-fresa-600 hover:bg-fresa-700 text-white text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1 active:scale-95">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Mi GPS
+                </button>
+              </div>
+              <div id="inlineCheckoutMap" class="w-full h-52 rounded-2xl border border-fresa-200 z-0 flex items-center justify-center bg-white/70"></div>
+              <p id="inlineCoordsText" class="text-[11px] text-rose-900/70 mt-1.5 font-mono text-center">Lat: 14.97220, Lng: -89.53060</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input id="inlineName" type="text" placeholder="Tu nombre *" class="px-4 py-2.5 text-sm rounded-2xl border border-fresa-200 focus:outline-none focus:ring-2 focus:ring-fresa-400" />
+              <input id="inlinePhone" type="tel" placeholder="Teléfono (ej. 5512-3456) *" class="px-4 py-2.5 text-sm rounded-2xl border border-fresa-200 focus:outline-none focus:ring-2 focus:ring-fresa-400" />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onclick="toggleManualAddressBox()" class="text-xs font-bold text-fresa-700 hover:text-fresa-800 bg-fresa-50 border border-fresa-200 px-3.5 py-1.5 rounded-full">
+                + Dirección manual (opcional)
+              </button>
+              <select id="inlinePayment" class="px-4 py-2 text-sm rounded-2xl border border-fresa-200 bg-white focus:outline-none focus:ring-2 focus:ring-fresa-400">
+                <option value="Efectivo contra entrega">💵 Efectivo contra entrega</option>
+                <option value="Transferencia bancaria">🏦 Transferencia bancaria</option>
+                <option value="POS móvil / Tarjeta">💳 POS móvil / Tarjeta</option>
+              </select>
+            </div>
+
+            <div id="manualAddressBox" class="hidden">
+              <input id="inlineRef" type="text" placeholder="Colonia o referencia en Zacapa (opcional si usas pin GPS)" class="w-full px-4 py-2.5 text-sm rounded-2xl border border-fresa-200 focus:outline-none focus:ring-2 focus:ring-fresa-400" />
+            </div>
+
+            <input id="inlineNote" type="text" placeholder="Notas (opcional: menos dulce, servilletas...)" class="w-full px-4 py-2.5 text-sm rounded-2xl border border-fresa-200 focus:outline-none focus:ring-2 focus:ring-fresa-400" />
+
+            <button type="button" onclick="submitOrder()" class="w-full bg-gradient-to-r from-fresa-600 to-rose-600 hover:from-fresa-700 hover:to-rose-700 text-white font-extrabold py-3.5 rounded-full shadow-soft transition-all active:scale-95">
+              Confirmar Pedido 🍓
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-fresa-100 py-5 text-center text-xs text-rose-900/75 rounded-t-[2rem] space-y-1">
+      <p id="footerBrand" class="font-display font-bold text-fresa-700 text-sm">Beli Fresitas</p>
+      <p id="footerSlogan">Un dulce antojo que te hará sonreír. 🍓</p>
+      <p class="text-[11px] font-semibold text-rose-900/70">
+        <a id="devSignatureLink" href="#" target="_blank" rel="noopener noreferrer" class="hover:text-fresa-700 underline decoration-fresa-200 underline-offset-2 transition-colors">
+          KENNEL DÍAZ — Soluciones Digitales y Control Operativo
+        </a>
+      </p>
+    </footer>
+  </section>
+
+  <!-- Product Modal -->
+  <div id="productModal" class="fixed inset-0 z-[100] bg-rose-950/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-[2rem] max-w-md w-full overflow-hidden shadow-2xl border border-fresa-100 animate-fadeUp">
+      <div class="relative h-40 bg-fresa-50">
+        <img id="modalProductImg" src="" alt="" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/500x380/fde2e9/e11d48?text=Beli+Fresitas'" />
+        <button type="button" onclick="closeProductModal()" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 text-fresa-700 flex items-center justify-center shadow">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 sm:p-5 space-y-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 id="modalProductName" class="font-display text-lg font-bold text-fresa-800"></h3>
+            <p id="modalProductDesc" class="text-xs text-rose-900/70 mt-0.5"></p>
+          </div>
+          <span id="modalProductPrice" class="font-display text-lg font-bold text-fresa-600 shrink-0"></span>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-fresa-800 mb-1.5">Toppings extras</p>
+          <div id="modalToppingsList" class="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto"></div>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-fresa-100">
+          <div class="flex items-center gap-2 bg-fresa-50 rounded-full p-1 border border-fresa-200">
+            <button type="button" onclick="changeModalQty(-1)" class="w-8 h-8 rounded-full bg-white text-fresa-700 font-bold">-</button>
+            <span id="modalQty" class="w-6 text-center font-bold text-sm">1</span>
+            <button type="button" onclick="changeModalQty(1)" class="w-8 h-8 rounded-full bg-white text-fresa-700 font-bold">+</button>
+          </div>
+          <button type="button" onclick="confirmAddToCart()" class="flex-1 bg-fresa-600 hover:bg-fresa-700 text-white font-bold py-3 rounded-full text-sm shadow-soft">
+            Agregar • <span id="modalBtnTotal">Q0.00</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin PIN Gate Modal -->
+  <div id="adminPinModal" class="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-xs hidden items-center justify-center p-4">
+    <form onsubmit="verifyAdminPin(event)" class="bg-white rounded-[2rem] max-w-xs w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-fadeUp">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="w-10 h-10 rounded-full bg-fresa-100 text-fresa-700 flex items-center justify-center">
+            <i data-lucide="shield-lock" class="w-5 h-5"></i>
+          </span>
+          <div>
+            <h3 class="font-display font-bold text-slate-900 text-base">PIN Requerido</h3>
+            <p class="text-[11px] text-slate-500">PIN por defecto: 2026</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAdminPinModal()" class="text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input
+        id="adminPinInput"
+        type="password"
+        inputmode="numeric"
+        maxlength="6"
+        oninput="handleAdminPinInput(event)"
+        placeholder="••••"
+        class="w-full px-4 py-3 text-center text-xl font-bold tracking-[0.45em] rounded-2xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-fresa-500"
+      />
+      <p id="adminPinError" class="hidden text-xs font-semibold text-rose-600 text-center">PIN incorrecto.</p>
+      <button type="submit" class="w-full bg-fresa-600 hover:bg-fresa-700 text-white font-bold py-3 rounded-full text-sm shadow-soft">
+        Desbloquear
+      </button>
+    </form>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- ADMIN WORKSPACE                                           -->
+  <!-- ========================================================= -->
+  <section id="view-admin" class="hidden flex-1 bg-slate-50">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+        <div>
+          <h1 class="font-display text-2xl font-bold text-slate-900">Panel de Control</h1>
+          <p class="text-xs text-slate-500">POS • Pedidos • Repartidor • CMS</p>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+            <p class="text-[10px] font-bold uppercase text-slate-400">POS</p>
+            <p id="statPosTotal" class="font-display text-base sm:text-lg font-bold text-slate-800">Q0.00</p>
+          </div>
+          <div class="bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+            <p class="text-[10px] font-bold uppercase text-slate-400">Domicilio</p>
+            <p id="statDeliveryTotal" class="font-display text-base sm:text-lg font-bold text-fresa-600">Q0.00</p>
+          </div>
+          <div class="bg-fresa-600 text-white rounded-2xl px-3.5 py-2">
+            <p class="text-[10px] font-bold uppercase text-fresa-100">Total Día</p>
+            <p id="statDayTotal" class="font-display text-base sm:text-lg font-bold">Q0.00</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabs + Lock -->
+      <div class="flex items-center justify-between gap-2 border-b border-slate-200 mb-5">
+        <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <button type="button" onclick="switchAdminTab('pos')" id="admTab-pos" class="px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="calculator" class="w-4 h-4"></i> POS
+          </button>
+          <button type="button" onclick="switchAdminTab('orders')" id="admTab-orders" class="px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="clipboard-list" class="w-4 h-4"></i> Pedidos
+          </button>
+          <button type="button" onclick="switchAdminTab('driver')" id="admTab-driver" class="px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="bike" class="w-4 h-4"></i> Repartidor
+          </button>
+          <button type="button" onclick="switchAdminTab('cms')" id="admTab-cms" class="px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap flex items-center gap-1.5">
+            <i data-lucide="palette" class="w-4 h-4"></i> CMS
+          </button>
+        </div>
+        <button type="button" onclick="lockAdminSession()" class="shrink-0 text-xs font-bold text-slate-600 hover:text-rose-600 px-3 py-1.5 rounded-full hover:bg-rose-50 flex items-center gap-1">
+          <i data-lucide="lock" class="w-3.5 h-3.5"></i> Bloquear
+        </button>
+      </div>
+
+      <!-- POS Tab -->
+      <div id="adminPanel-pos" class="admin-panel grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-8 bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-5">
+          <h3 class="font-display font-bold text-slate-800 mb-3">Venta rápida en mostrador</h3>
+          <div id="posProductsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+        </div>
+        <div class="lg:col-span-4 bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-5 space-y-3 h-fit">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-slate-800">Recibo Local</h3>
+            <button type="button" onclick="clearPosTicket()" class="text-xs font-semibold text-rose-600 hover:underline">Limpiar</button>
+          </div>
+          <div id="posTicketItems" class="space-y-1.5 min-h-[90px] max-h-56 overflow-y-auto text-xs"></div>
+          <div class="border-t border-slate-200 pt-3 space-y-2.5">
+            <div class="flex justify-between font-bold text-slate-900 text-base">
+              <span>Total</span><span id="posTicketTotal">Q0.00</span>
+            </div>
+            <select id="posPaymentMethod" class="w-full px-3.5 py-2 text-xs rounded-2xl border border-slate-300 bg-white">
+              <option value="Efectivo">💵 Efectivo</option>
+              <option value="Tarjeta / POS">💳 Tarjeta / POS</option>
+              <option value="Transferencia">🏦 Transferencia</option>
+            </select>
+            <button type="button" onclick="completePosSale()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-full text-sm">
+              Cobrar Venta Local
+            </button>
+          </div>
+          <div class="pt-2 border-t border-slate-100">
+            <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Recibos recientes</p>
+            <div id="posHistoryList" class="space-y-1 text-xs text-slate-600 max-h-28 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Orders Tab -->
+      <div id="adminPanel-orders" class="admin-panel hidden space-y-4">
+        <div id="selectedOrdersBar" class="hidden bg-slate-900 text-white rounded-[2rem] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+          <div class="flex items-center gap-2.5">
+            <span id="selectedCountBadge" class="bg-fresa-500 text-white text-xs font-extrabold px-3 py-1 rounded-full">0</span>
+            <span class="text-xs sm:text-sm font-semibold">pedidos seleccionados</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="selectAllActiveOrders()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-full">Activos</button>
+            <button type="button" id="generateRouteBtn" onclick="generateRouteFromSelection()" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-full items-center gap-1.5 shadow-sm">
+              <i data-lucide="route" class="w-3.5 h-3.5"></i> Generar ruta
+            </button>
+            <button type="button" onclick="copyDriverLink()" class="bg-fresa-500 hover:bg-fresa-600 text-white text-xs font-bold px-4 py-2 rounded-full flex items-center gap-1">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar enlace
+            </button>
+          </div>
+        </div>
+        <div id="adminOrdersList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+
+      <!-- Driver Tab -->
+      <div id="adminPanel-driver" class="admin-panel hidden space-y-4">
+        <div class="bg-slate-900 text-white rounded-[2rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider bg-fresa-500 px-2.5 py-0.5 rounded-full">Repartidor</span>
+            <h3 class="font-display text-xl font-bold mt-1">Ruta de Entregas • Zacapa</h3>
+            <p id="driverHeaderCount" class="text-xs text-slate-300">0 pedido(s) asignado(s)</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="shareDriverRouteWhatsApp()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5">
+              <i data-lucide="send" class="w-4 h-4"></i> Enviar Ruta WhatsApp
+            </button>
+            <button type="button" onclick="openGoogleMapsMultiStop()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs px-4 py-2.5 rounded-full flex items-center gap-1.5">
+              <i data-lucide="navigation" class="w-4 h-4"></i> Multi-Parada
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 space-y-2.5">
+          <p class="text-xs font-bold text-slate-800">Enlace compartible de ruta y detalle por pedido</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="driverLinkPreviewInput" type="text" readonly class="flex-1 px-4 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-full text-slate-700" />
+            <button type="button" onclick="copyDriverLink()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-5 py-2 rounded-full">Copiar</button>
+          </div>
+          <pre id="driverRouteSummaryText" class="text-[11px] bg-slate-50 border border-slate-200 rounded-2xl p-3 text-slate-700 whitespace-pre-wrap font-sans"></pre>
+        </div>
+
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-2 pb-2">
+            <span id="driverGpsStatus" class="text-[11px] font-semibold text-slate-600">📡 GPS: usando ubicación base Zacapa</span>
+            <button type="button" onclick="toggleDriverLiveGPS(true)" class="bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Seguir mi GPS
+            </button>
+          </div>
+          <div id="driverMap" class="w-full h-64 sm:h-72 rounded-3xl z-0 flex items-center justify-center bg-slate-50"></div>
+        </div>
+
+        <div id="driverOrdersContainer" class="space-y-3"></div>
+      </div>
+
+      <!-- CMS Tab -->
+      <div id="adminPanel-cms" class="admin-panel hidden space-y-5">
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-display font-bold text-lg text-slate-900">Identidad, Seguridad (PIN), Enlaces y Respaldo</h3>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="exportStateJson()" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-full">Exportar JSON</button>
+              <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3.5 py-2 rounded-full cursor-pointer">
+                Importar JSON
+                <input type="file" accept="application/json" class="hidden" onchange="importStateJson(event)" />
+              </label>
+              <button type="button" onclick="resetCatalogToDefault()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold px-3.5 py-2 rounded-full">Restablecer</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input id="cmsBrandName" oninput="updateCmsField('brandName', this.value)" placeholder="Nombre del negocio" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsSlogan" oninput="updateCmsField('slogan', this.value)" placeholder="Eslogan" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsMenuTitle" oninput="updateCmsField('menuTitle', this.value)" placeholder="Título del menú" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3.5 rounded-3xl border border-fresa-200 bg-fresa-50/70">
+              <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+                <span class="text-xs font-bold text-fresa-800">🟢 Dentro (Q)</span>
+                <input id="cmsDeliveryInside" oninput="updateDeliveryZoneConfig()" type="number" step="0.5" min="0" placeholder="10" class="w-20 text-right text-sm font-bold text-slate-900 focus:outline-none" />
+              </div>
+              <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+                <span class="text-xs font-bold text-amber-800">🔴 Fuera (Q)</span>
+                <input id="cmsDeliveryOutside" oninput="updateDeliveryZoneConfig()" type="number" step="0.5" min="0" placeholder="20" class="w-20 text-right text-sm font-bold text-slate-900 focus:outline-none" />
+              </div>
+              <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3.5 py-2">
+                <span class="text-xs font-bold text-sky-800">⭕ Radio (km)</span>
+                <input id="cmsDeliveryRadius" oninput="updateDeliveryZoneConfig()" type="number" step="0.5" min="1" placeholder="10" class="w-20 text-right text-sm font-bold text-slate-900 focus:outline-none" />
+              </div>
+            </div>
+            <input id="cmsAddress" oninput="updateCmsField('address', this.value)" placeholder="Dirección" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsHours" oninput="updateCmsField('hours', this.value)" placeholder="Horario" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsPhone" oninput="updateCmsField('phone', this.value)" placeholder="WhatsApp / Teléfono (ej. 3289-1585)" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <div class="flex items-center gap-2 px-4 py-1.5 rounded-2xl border border-fresa-200 bg-fresa-50/60">
+              <span class="text-xs font-bold text-fresa-800 shrink-0">🔒 PIN Admin:</span>
+              <input id="cmsAdminPin" type="text" inputmode="numeric" maxlength="6" oninput="updateAdminPin(this.value)" placeholder="2026" class="w-full bg-transparent text-sm font-bold text-slate-900 focus:outline-none" />
+            </div>
+            <input id="cmsTiktok" oninput="updateCmsField('tiktokUrl', this.value)" placeholder="URL de TikTok" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsInstagram" oninput="updateCmsField('instagramUrl', this.value)" placeholder="URL de Instagram" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300" />
+            <input id="cmsWaze" oninput="updateCmsField('wazeUrl', this.value)" placeholder="Enlace de Waze" class="px-4 py-2.5 text-sm rounded-2xl border border-slate-300 md:col-span-2" />
+          </div>
+
+          <div class="p-4 rounded-3xl border border-fresa-200 bg-fresa-50/60 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-extrabold text-fresa-800">📍 Ubicación del negocio (Centro de burbuja de envío)</p>
+                <p id="cmsOriginCoordsText" class="text-[11px] font-mono text-rose-900/70">Lat: 14.97220, Lng: -89.53060 • Pin libre</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="useBusinessLocationGPS()" class="bg-fresa-600 hover:bg-fresa-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i> Ubicación de negocio
+                </button>
+                <button type="button" id="cmsPinLockBtn" onclick="toggleCmsOriginPinLock()" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95">
+                  <i data-lucide="pin" class="w-3.5 h-3.5"></i> Fijar pin
+                </button>
+              </div>
+            </div>
+            <div id="cmsOriginMap" class="w-full h-52 rounded-2xl border border-fresa-200 z-0 bg-white"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div class="border border-dashed border-slate-300 rounded-3xl p-3.5 flex items-center gap-3">
+              <div class="w-14 h-14 rounded-full overflow-hidden bg-fresa-100 flex items-center justify-center shrink-0">
+                <img id="cmsLogoPreview" src="" alt="Preview Logo" class="w-full h-full object-cover hidden" />
+                <span id="cmsLogoFallback" class="text-2xl">🍓</span>
+              </div>
+              <div>
+                <p class="text-xs font-bold text-slate-800">Logo flotante circular</p>
+                <label class="inline-flex items-center gap-1 bg-fresa-600 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full cursor-pointer mt-1">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Subir Logo
+                  <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'logo')" />
+                </label>
+              </div>
+            </div>
+            <div class="border border-dashed border-slate-300 rounded-3xl p-3.5 flex items-center gap-3">
+              <img id="cmsHeroImgPreview" src="" alt="Preview Banner" class="w-20 h-14 rounded-2xl object-cover bg-fresa-100 shrink-0" />
+              <div>
+                <p class="text-xs font-bold text-slate-800">Banner ovalado</p>
+                <label class="inline-flex items-center gap-1 bg-fresa-600 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full cursor-pointer mt-1">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i> Subir Banner
+                  <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'heroBanner')" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CMS Products -->
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-lg text-slate-900">Productos y Precios</h3>
+            <button type="button" onclick="addNewProduct()" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-full">+ Nuevo Producto</button>
+          </div>
+          <div id="cmsProductsList" class="space-y-3"></div>
+        </div>
+
+        <!-- CMS 1. Tamaños de Vaso -->
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-lg text-slate-900">1. Tamaños de Vaso (Arma tu Vaso)</h3>
+            <button type="button" onclick="addBuilderSize()" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-full">+ Nuevo Tamaño</button>
+          </div>
+          <div id="cmsSizesList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- CMS 2. Cremas o Bases -->
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-lg text-slate-900">2. Cremas o Bases (Arma tu Vaso)</h3>
+            <button type="button" onclick="addBuilderBase()" class="bg-fresa-700 text-white text-xs font-bold px-4 py-2 rounded-full">+ Nueva Base</button>
+          </div>
+          <div id="cmsBasesList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- CMS 3. Toppings Extras -->
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-lg text-slate-900">3. Toppings Extras</h3>
+            <button type="button" onclick="addNewTopping()" class="bg-fresa-600 text-white text-xs font-bold px-4 py-2 rounded-full">+ Nuevo Topping</button>
+          </div>
+          <div id="cmsToppingsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const ZACAPA_CENTER = [14.9722, -89.5306];
+    const DEFAULT_ADMIN_PIN = '2026';
+    const DEV_WHATSAPP_PHONE = '50232891585';
+    const DEV_WHATSAPP_MESSAGE = 'Hola Kennel, te escribo por desarrollo o soporte web.';
+
+    const DEFAULT_SIZES = [
+      { id: 'sz1', label: 'Pequeño', oz: '12 oz', name: 'Vaso Pequeño (12 oz)', price: 25, h: 'h-6 w-5' },
+      { id: 'sz2', label: 'Mediano', oz: '16 oz', name: 'Vaso Mediano (16 oz)', price: 35, h: 'h-7 w-6' },
+      { id: 'sz3', label: 'Grande', oz: '24 oz', name: 'Vaso Grande (24 oz)', price: 48, h: 'h-8 w-7' }
+    ];
+
+    const DEFAULT_BASES = [
+      { id: 'b1', name: 'Crema Especial', price: 0, icon: '🥛' },
+      { id: 'b2', name: 'Leche Condensada', price: 3, icon: '🍯' },
+      { id: 'b3', name: 'Nutella Swirl', price: 6, icon: '🍫' },
+      { id: 'b4', name: 'Chocolate', price: 5, icon: '🤎' }
+    ];
+
+    const DEFAULT_STATE = {
+      cms: {
+        brandName: 'Beli Fresitas',
+        slogan: 'Un dulce antojo que te hará sonreír.',
+        menuTitle: 'Nuestros Antojos Especiales',
+        address: 'Barrio La Reforma, Zacapa',
+        hours: 'Lun a Sáb • 2:00 pm a 8:30 pm',
+        phone: '3289-1585',
+        adminPin: DEFAULT_ADMIN_PIN,
+        tiktokUrl: 'https://www.tiktok.com/@beli.fresitas',
+        instagramUrl: 'https://www.instagram.com/beli.fresitas',
+        wazeUrl: 'https://waze.com/ul?ll=14.9722,-89.5306&navigate=yes',
+        deliveryFee: 10,
+        deliveryRadiusKm: 10,
+        deliveryFeeInside: 10,
+        deliveryFeeOutside: 20,
+        originLat: 14.9722,
+        originLng: -89.5306,
+        logo: '',
+        heroBanner: 'https://placehold.co/1600x480/fde2e9/e11d48?text=Beli+Fresitas+%E2%80%A2+Zacapa'
+      },
+      categories: ['Todos', 'Fresas con Crema', 'Especiales', 'Combos', 'Bebidas'],
+      builderSizes: DEFAULT_SIZES.map(x => ({ ...x })),
+      builderBases: DEFAULT_BASES.map(x => ({ ...x })),
+      toppings: [
+        { id: 't1', name: 'Oreo', price: 5, emoji: '🍪', image: '' },
+        { id: 't2', name: 'Nutella', price: 7, emoji: '🍫', image: '' },
+        { id: 't3', name: 'Chispas', price: 4, emoji: '🌈', image: '' },
+        { id: 't4', name: 'Condensada', price: 4, emoji: '🍯', image: '' },
+        { id: 't5', name: 'Durazno', price: 6, emoji: '🍑', image: '' },
+        { id: 't6', name: 'Crema extra', price: 5, emoji: '🥛', image: '' }
+      ],
+      products: [
+        { id: 'p1', name: 'Fresas con Crema Clásica', category: 'Fresas con Crema', price: 25, desc: 'Fresas frescas con crema dulce.', image: 'https://placehold.co/500x380/fde2e9/e11d48?text=Clasica', available: true },
+        { id: 'p2', name: 'Copa Oreo', category: 'Especiales', price: 36, desc: 'Galleta Oreo y crema de la casa.', image: 'https://placehold.co/500x380/fbc5d4/9f1239?text=Oreo', available: true },
+        { id: 'p3', name: 'Fresas Dubái', category: 'Especiales', price: 45, desc: 'Pistacho, chocolate y fresa.', image: 'https://placehold.co/500x380/dcfce7/166534?text=Dubai', available: true },
+        { id: 'p4', name: 'Fresas con Nutella', category: 'Especiales', price: 40, desc: 'Nutella en capas con fresas.', image: 'https://placehold.co/500x380/fff7f9/be123c?text=Nutella', available: true },
+        { id: 'p5', name: 'Chocobanerito', category: 'Especiales', price: 34, desc: 'Banano, chocolate y fresas.', image: 'https://placehold.co/500x380/fef3c7/92400e?text=Choco', available: true },
+        { id: 'p6', name: 'Combo Pareja', category: 'Combos', price: 65, desc: '2 vasos grandes para compartir.', image: 'https://placehold.co/500x380/fde2e9/be123c?text=Pareja', available: true },
+        { id: 'p7', name: 'Combo Amigos', category: 'Combos', price: 95, desc: '4 vasos clásicos Zacapa.', image: 'https://placehold.co/500x380/fbc5d4/be123c?text=Amigos', available: true },
+        { id: 'p8', name: 'Limonada Fresa', category: 'Bebidas', price: 22, desc: 'Refrescante con fresa natural.', image: 'https://placehold.co/500x380/fce7f3/db2777?text=Limonada', available: true },
+        { id: 'p9', name: 'Fresas con Queso', category: 'Fresas con Crema', price: 38, desc: 'Toque cremoso dulce-salado.', image: 'https://placehold.co/500x380/fff7f9/e11d48?text=Queso', available: true }
+      ],
+      orders: [
+        {
+          id: 101, customer: 'Sofía Méndez', phone: '55128945', reference: 'Colonia El Chaguite, Zacapa', note: 'Tocar timbre portón blanco',
+          payment: 'Efectivo contra entrega', status: 'Listo', lat: 14.9765, lng: -89.5245,
+          items: [{ name: 'Copa Oreo', qty: 2, price: 36, toppings: ['Crema extra'] }], total: 82, createdAt: '2:15 pm'
+        },
+        {
+          id: 102, customer: 'Carlos Morales', phone: '44981233', reference: 'Parque Central, Zacapa', note: 'Frente a la banca principal',
+          payment: 'Transferencia bancaria', status: 'Preparando', lat: 14.9710, lng: -89.5335,
+          items: [{ name: 'Fresas Dubái', qty: 1, price: 45, toppings: ['Nutella'] }], total: 62, createdAt: '2:30 pm'
+        },
+        {
+          id: 103, customer: 'Valeria Castellanos', phone: '41209876', reference: 'Barrio La Reforma, 2 cuadras del salón', note: 'Sin nueces',
+          payment: 'Efectivo contra entrega', status: 'Nuevo', lat: 14.9738, lng: -89.5282,
+          items: [{ name: 'Vaso Armado (16 oz)', qty: 1, price: 44, toppings: ['Condensada', 'Durazno'] }], total: 54, createdAt: '2:42 pm'
+        }
+      ],
+      posSales: [],
+      selectedOrderIds: [101, 102, 103],
+      nextOrderId: 104
+    };
+
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let activeCategory = 'Todos';
+    let cart = [];
+    let posTicket = [];
+    let currentModalProduct = null;
+    let modalQty = 1;
+    let isAdminUnlocked = false;
+    let pendingAdminTab = 'orders';
+    let selectedBuilderSize = state.builderSizes[0]?.id || 'sz1';
+    let selectedBuilderBase = state.builderBases[0]?.id || 'b1';
+    let selectedBuilderToppings = [];
+    let checkoutCoords = { lat: ZACAPA_CENTER[0], lng: ZACAPA_CENTER[1] };
+    let inlineCheckoutMap = null;
+    let inlineCheckoutMarker = null;
+    let checkoutZoneCircle = null;
+    let cmsOriginMap = null;
+    let cmsOriginMarker = null;
+    let cmsOriginCircle = null;
+    let cmsOriginPinLocked = false;
+    let driverMap = null;
+    let driverLayerGroup = null;
+    let driverCoords = { lat: ZACAPA_CENTER[0], lng: ZACAPA_CENTER[1] };
+    let driverWatchId = null;
+    let lastRouteSignature = '';
+    let cachedRoadCoords = null;
+
+    function getDevWhatsAppUrl(customMessage = DEV_WHATSAPP_MESSAGE) {
+      return `https://wa.me/${DEV_WHATSAPP_PHONE}?text=${encodeURIComponent(customMessage)}`;
+    }
+
+    function saveState() {
+      // Preview state stays in memory safely
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getBusinessOrigin() {
+      const c = state.cms || {};
+      const lat = Number(c.originLat);
+      const lng = Number(c.originLng);
+      return {
+        lat: Number.isFinite(lat) ? lat : ZACAPA_CENTER[0],
+        lng: Number.isFinite(lng) ? lng : ZACAPA_CENTER[1]
+      };
+    }
+
+    function getDeliveryZoneInfo(lat = checkoutCoords.lat, lng = checkoutCoords.lng) {
+      const c = state.cms || {};
+      const origin = getBusinessOrigin();
+      const radiusKm = Math.max(0.5, Number(c.deliveryRadiusKm ?? 10) || 10);
+      const insideFee = Number(c.deliveryFeeInside ?? c.deliveryFee ?? 10) || 0;
+      const outsideFee = Number(c.deliveryFeeOutside ?? (insideFee * 2)) || 0;
+      const distKm = haversineKm(origin.lat, origin.lng, lat, lng);
+      const isInside = distKm <= radiusKm;
+      return {
+        distKm,
+        radiusKm,
+        isInside,
+        origin,
+        fee: isInside ? insideFee : outsideFee,
+        label: isInside ? `Dentro de burbuja (${distKm.toFixed(1)} km)` : `Fuera de burbuja (${distKm.toFixed(1)} km)`
+      };
+    }
+
+    function updateDeliveryZoneConfig() {
+      const insideVal = parseFloat(document.getElementById('cmsDeliveryInside')?.value);
+      const outsideVal = parseFloat(document.getElementById('cmsDeliveryOutside')?.value);
+      const radiusVal = parseFloat(document.getElementById('cmsDeliveryRadius')?.value);
+      if (!Number.isNaN(insideVal)) {
+        state.cms.deliveryFeeInside = Math.max(0, insideVal);
+        state.cms.deliveryFee = state.cms.deliveryFeeInside;
+      }
+      if (!Number.isNaN(outsideVal)) {
+        state.cms.deliveryFeeOutside = Math.max(0, outsideVal);
+      }
+      if (!Number.isNaN(radiusVal) && radiusVal > 0) {
+        state.cms.deliveryRadiusKm = radiusVal;
+      }
+      updateCartUI();
+      updateCheckoutZoneCircle();
+      updateCmsOriginUI();
+    }
+
+    function updateCheckoutZoneCircle() {
+      if (!inlineCheckoutMap || typeof L === 'undefined') return;
+      const info = getDeliveryZoneInfo();
+      const center = [info.origin.lat, info.origin.lng];
+      const color = info.isInside ? '#059669' : '#e11d48';
+      if (!checkoutZoneCircle) {
+        checkoutZoneCircle = L.circle(center, {
+          radius: info.radiusKm * 1000,
+          color,
+          fillColor: color,
+          fillOpacity: 0.1,
+          weight: 2,
+          dashArray: '6 6'
+        }).addTo(inlineCheckoutMap);
+      } else {
+        checkoutZoneCircle.setLatLng(center);
+        checkoutZoneCircle.setRadius(info.radiusKm * 1000);
+        checkoutZoneCircle.setStyle({ color, fillColor: color });
+      }
+    }
+
+    function updateCmsOriginUI() {
+      const origin = getBusinessOrigin();
+      const info = getDeliveryZoneInfo();
+      const txt = document.getElementById('cmsOriginCoordsText');
+      if (txt) {
+        txt.textContent = `Lat: ${origin.lat.toFixed(5)}, Lng: ${origin.lng.toFixed(5)} • ${cmsOriginPinLocked ? 'Pin fijo 🔒' : 'Pin libre'}`;
+      }
+      const btn = document.getElementById('cmsPinLockBtn');
+      if (btn) {
+        btn.className = cmsOriginPinLocked
+          ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95'
+          : 'bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1 active:scale-95';
+        btn.innerHTML = `<i data-lucide="${cmsOriginPinLocked ? 'lock' : 'pin'}" class="w-3.5 h-3.5"></i> ${cmsOriginPinLocked ? 'Pin fijo' : 'Fijar pin'}`;
+      }
+      if (cmsOriginMap && typeof L !== 'undefined') {
+        const pt = [origin.lat, origin.lng];
+        if (cmsOriginMarker) {
+          cmsOriginMarker.setLatLng(pt);
+          if (cmsOriginPinLocked) cmsOriginMarker.dragging?.disable();
+          else cmsOriginMarker.dragging?.enable();
+        }
+        if (cmsOriginCircle) {
+          cmsOriginCircle.setLatLng(pt);
+          cmsOriginCircle.setRadius(info.radiusKm * 1000);
+        }
+      }
+      safeIcons();
+    }
+
+    function setBusinessOrigin(lat, lng, shouldCenter = false) {
+      if (cmsOriginPinLocked) {
+        return showToast('El pin está fijo. Toca "Pin fijo" para moverlo.', 'error');
+      }
+      state.cms.originLat = Number(lat);
+      state.cms.originLng = Number(lng);
+      updateCmsOriginUI();
+      updateCheckoutZoneCircle();
+      updateCartUI();
+      if (shouldCenter && cmsOriginMap) {
+        cmsOriginMap.setView([state.cms.originLat, state.cms.originLng], 15);
+      }
+    }
+
+    function toggleCmsOriginPinLock() {
+      cmsOriginPinLocked = !cmsOriginPinLocked;
+      updateCmsOriginUI();
+      showToast(cmsOriginPinLocked ? '🔒 Pin del negocio fijado' : '🔓 Pin del negocio desbloqueado');
+    }
+
+    function useBusinessLocationGPS() {
+      if (cmsOriginPinLocked) {
+        return showToast('Desbloquea el pin primero para actualizar con GPS', 'error');
+      }
+      if (!navigator.geolocation) return showToast('GPS no disponible', 'error');
+      navigator.geolocation.getCurrentPosition(pos => {
+        setBusinessOrigin(pos.coords.latitude, pos.coords.longitude, true);
+        showToast('📍 Ubicación del negocio actualizada con GPS');
+      }, () => showToast('No se pudo obtener el GPS del negocio', 'error'));
+    }
+
+    function initCmsOriginMap() {
+      const mapEl = document.getElementById('cmsOriginMap');
+      if (!mapEl || typeof L === 'undefined') return;
+      const origin = getBusinessOrigin();
+      const info = getDeliveryZoneInfo();
+      if (cmsOriginMap) {
+        try { cmsOriginMap.invalidateSize(); } catch (_e) {}
+        updateCmsOriginUI();
+        return;
+      }
+      try {
+        cmsOriginMap = L.map('cmsOriginMap').setView([origin.lat, origin.lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(cmsOriginMap);
+        const pin = L.divIcon({
+          className: 'custom-leaflet-pin',
+          html: '<div style="background:#0f172a;color:#fff;width:34px;height:34px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3);">🏪</div>',
+          iconSize: [34, 34], iconAnchor: [17, 34]
+        });
+        cmsOriginMarker = L.marker([origin.lat, origin.lng], { draggable: !cmsOriginPinLocked, icon: pin }).addTo(cmsOriginMap);
+        cmsOriginMarker.on('dragend', () => {
+          const p = cmsOriginMarker.getLatLng();
+          setBusinessOrigin(p.lat, p.lng, false);
+        });
+        cmsOriginMap.on('click', e => {
+          if (cmsOriginPinLocked) return showToast('El pin está fijo. Desbloquéalo para moverlo.', 'error');
+          setBusinessOrigin(e.latlng.lat, e.latlng.lng, false);
+        });
+        cmsOriginCircle = L.circle([origin.lat, origin.lng], {
+          radius: info.radiusKm * 1000,
+          color: '#0284c7',
+          fillColor: '#0284c7',
+          fillOpacity: 0.1,
+          weight: 2,
+          dashArray: '6 6'
+        }).addTo(cmsOriginMap);
+        updateCmsOriginUI();
+      } catch (_err) {
+        cmsOriginMap = null;
+      }
+    }
+
+    function getAdminPin() {
+      return String(state.cms?.adminPin || DEFAULT_ADMIN_PIN).trim();
+    }
+
+    function formatQ(n) { return 'Q' + Number(n || 0).toFixed(2); }
+
+    function safeIcons() {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (_err) {}
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toastContainer');
+      if (!box) return;
+      const el = document.createElement('div');
+      el.className = `${type === 'error' ? 'bg-rose-700' : 'bg-slate-900'} text-white px-4 py-2.5 rounded-full shadow-xl text-xs font-semibold animate-fadeUp`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 240); }, 2400);
+    }
+
+    function scrollToSection(id) {
+      const el = document.getElementById(id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (id === 'mi-pedido') setTimeout(() => initInlineCheckoutMap(), 260);
+    }
+
+    // ---------- PIN GATE ----------
+    function openAdminPinModal(targetTab = 'orders') {
+      pendingAdminTab = targetTab;
+      const modal = document.getElementById('adminPinModal');
+      const input = document.getElementById('adminPinInput');
+      const err = document.getElementById('adminPinError');
+      if (!modal || !input) return;
+      err?.classList.add('hidden');
+      input.value = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 80);
+      safeIcons();
+    }
+
+    function closeAdminPinModal() {
+      const modal = document.getElementById('adminPinModal');
+      modal?.classList.add('hidden');
+      modal?.classList.remove('flex');
+    }
+
+    function handleAdminPinInput(e) {
+      const val = (e?.target?.value || '').trim();
+      const expected = getAdminPin();
+      document.getElementById('adminPinError')?.classList.add('hidden');
+      if (val === expected || (val.length === expected.length && val === expected)) {
+        verifyAdminPin();
+      }
+    }
+
+    function verifyAdminPin(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const input = document.getElementById('adminPinInput');
+      if (!input) return;
+      if (input.value.trim() === getAdminPin()) {
+        isAdminUnlocked = true;
+        closeAdminPinModal();
+        showToast('🔓 Acceso concedido');
+        switchView('admin', true);
+        switchAdminTab(pendingAdminTab);
+      } else {
+        document.getElementById('adminPinError')?.classList.remove('hidden');
+      }
+    }
+
+    function lockAdminSession() {
+      isAdminUnlocked = false;
+      switchView('client');
+      showToast('🔒 Panel bloqueado');
+    }
+
+    function switchView(viewName, bypassPin = false) {
+      if (viewName === 'admin' && !isAdminUnlocked && !bypassPin) {
+        openAdminPinModal('orders');
+        return;
+      }
+      document.getElementById('view-client')?.classList.toggle('hidden', viewName !== 'client');
+      document.getElementById('view-admin')?.classList.toggle('hidden', viewName !== 'admin');
+
+      const btnClient = document.getElementById('tabBtn-client');
+      const btnAdmin = document.getElementById('tabBtn-admin');
+      if (btnClient && btnAdmin) {
+        btnClient.className = viewName === 'client'
+          ? 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-fresa-600 text-white shadow-xs transition-all'
+          : 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold text-rose-900/75 hover:text-fresa-700 transition-all';
+        btnAdmin.className = viewName === 'admin'
+          ? 'w-9 h-9 rounded-full bg-slate-900 text-white shadow-xs flex items-center justify-center transition-all'
+          : 'w-9 h-9 rounded-full text-rose-900/75 hover:text-fresa-700 hover:bg-white flex items-center justify-center transition-all';
+      }
+
+      const lockIcon = document.getElementById('adminLockIcon');
+      if (lockIcon) lockIcon.setAttribute('data-lucide', isAdminUnlocked ? 'unlock' : 'lock');
+
+      if (viewName === 'admin') {
+        renderAdminStats();
+        renderPosProducts();
+        renderAdminOrders();
+        renderDriverView();
+        renderCmsFields();
+        renderCmsProducts();
+        renderCmsSizes();
+        renderCmsBases();
+        renderCmsToppings();
+        setTimeout(() => initCmsOriginMap(), 160);
+      } else {
+        renderClientView();
+        setTimeout(() => initInlineCheckoutMap(), 160);
+      }
+      safeIcons();
+    }
+
+    function switchAdminTab(tab) {
+      ['pos', 'orders', 'driver', 'cms'].forEach(t => {
+        document.getElementById(`adminPanel-${t}`)?.classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`admTab-${t}`);
+        if (btn) {
+          btn.className = t === tab
+            ? 'px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-fresa-600 text-fresa-700 whitespace-nowrap flex items-center gap-1.5'
+            : 'px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-900 whitespace-nowrap flex items-center gap-1.5';
+        }
+      });
+      if (tab === 'driver') {
+        renderDriverView();
+        setTimeout(() => initDriverMap(), 150);
+      } else if (tab === 'cms') {
+        renderCmsFields();
+        setTimeout(() => initCmsOriginMap(), 160);
+      }
+      safeIcons();
+    }
+
+    // ---------- CLIENT VIEW ----------
+    function renderClientView() {
+      const c = state.cms;
+      const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setText('navBrandName', c.brandName);
+      setText('heroLogoFallback', c.brandName || 'Beli Fresitas');
+      setText('heroAddress', c.address);
+      setText('heroHours', c.hours);
+      setText('menuSectionTitle', c.menuTitle);
+      setText('footerBrand', c.brandName);
+      setText('footerSlogan', `${c.slogan} 🍓`);
+
+      const devLink = document.getElementById('devSignatureLink');
+      if (devLink) devLink.href = getDevWhatsAppUrl();
+
+      const digits = String(c.phone || '32891585').replace(/\D/g, '');
+      const callBtn = document.getElementById('heroCallBtn');
+      if (callBtn) callBtn.href = `tel:+502${digits}`;
+      const ttBtn = document.getElementById('heroTiktokBtn');
+      if (ttBtn) ttBtn.href = c.tiktokUrl || 'https://www.tiktok.com/@beli.fresitas';
+      const igBtn = document.getElementById('heroInstagramBtn');
+      if (igBtn) igBtn.href = c.instagramUrl || 'https://www.instagram.com/beli.fresitas';
+      const wzBtn = document.getElementById('heroWazeBtn');
+      if (wzBtn) wzBtn.href = c.wazeUrl || 'https://waze.com/ul?ll=14.9722,-89.5306&navigate=yes';
+
+      const navImg = document.getElementById('navLogoImg');
+      const navFb = document.getElementById('navLogoFallback');
+      if (navImg && navFb) {
+        if (c.logo) { navImg.src = c.logo; navImg.classList.remove('hidden'); navFb.classList.add('hidden'); }
+        else { navImg.classList.add('hidden'); navFb.classList.remove('hidden'); }
+      }
+
+      const heroImg = document.getElementById('heroLogoImg');
+      const heroFb = document.getElementById('heroLogoFallback');
+      if (heroImg && heroFb) {
+        if (c.logo) { heroImg.src = c.logo; heroImg.classList.remove('hidden'); heroFb.classList.add('hidden'); }
+        else { heroImg.classList.add('hidden'); heroFb.classList.remove('hidden'); }
+      }
+
+      const banner = document.getElementById('heroBannerImg');
+      if (banner && c.heroBanner) banner.src = c.heroBanner;
+
+      const catBox = document.getElementById('categoryFilters');
+      if (catBox) {
+        catBox.innerHTML = state.categories.map(cat => `
+          <button type="button" onclick="setCategory('${cat}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${activeCategory === cat ? 'bg-fresa-600 text-white shadow-xs' : 'bg-white text-rose-900/75 border border-fresa-200'}">${cat}</button>
+        `).join('');
+      }
+
+      const grid = document.getElementById('clientProductsGrid');
+      if (grid) {
+        const items = activeCategory === 'Todos' ? state.products : state.products.filter(p => p.category === activeCategory);
+        grid.innerHTML = items.map(p => `
+          <div class="bg-white rounded-3xl overflow-hidden border border-fresa-100 shadow-card flex flex-col ${!p.available ? 'opacity-70' : ''}">
+            <div class="relative h-24 sm:h-32 bg-fresa-50">
+              <img src="${p.image}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/500x380/fde2e9/e11d48?text=Fresas'" />
+              ${!p.available ? '<span class="absolute inset-0 bg-rose-950/50 text-white text-[10px] font-bold flex items-center justify-center">AGOTADO</span>' : ''}
+            </div>
+            <div class="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-1.5">
+              <div>
+                <h3 class="font-display font-bold text-xs sm:text-sm text-fresa-800 leading-tight line-clamp-1">${p.name}</h3>
+                <p class="text-[10px] text-rose-900/70 line-clamp-1">${p.desc}</p>
+              </div>
+              <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-fresa-50">
+                <span class="font-display font-bold text-xs sm:text-sm text-fresa-600">${formatQ(p.price)}</span>
+                <button type="button" ${!p.available ? 'disabled' : `onclick="openProductModal('${p.id}')"`} class="${p.available ? 'bg-fresa-100 hover:bg-fresa-600 text-fresa-700 hover:text-white border border-fresa-200' : 'bg-slate-100 text-slate-400 border border-slate-200'} px-2.5 py-1 rounded-full text-[10px] font-bold transition-all active:scale-95">
+                  ${p.available ? 'Pedir' : 'Agotado'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      renderCupBuilder();
+      updateCartUI();
+      safeIcons();
+    }
+
+    function setCategory(cat) { activeCategory = cat; renderClientView(); }
+
+    function getToppingEmojiFallback(name = '') {
+      const n = String(name).toLowerCase();
+      if (n.includes('oreo')) return '🍪';
+      if (n.includes('nutella') || n.includes('choco')) return '🍫';
+      if (n.includes('chispa')) return '🌈';
+      if (n.includes('condensada') || n.includes('leche')) return '🍯';
+      if (n.includes('durazno')) return '🍑';
+      if (n.includes('crema')) return '🥛';
+      return '🍓';
+    }
+
+    function renderToppingBadge(t, sizeClass = 'w-7 h-7 text-sm') {
+      const emoji = t.emoji || getToppingEmojiFallback(t.name);
+      return `<span class="${sizeClass} rounded-full bg-fresa-100 flex items-center justify-center shrink-0 border border-fresa-200">${emoji}</span>`;
+    }
+
+    // ---------- BUILDER ----------
+    function renderCupBuilder() {
+      const sizesEl = document.getElementById('builderSizesList');
+      const basesEl = document.getElementById('builderBasesList');
+      const topsEl = document.getElementById('builderToppingsList');
+      if (!sizesEl || !basesEl || !topsEl) return;
+
+      const sizes = state.builderSizes;
+      const bases = state.builderBases;
+      if (!sizes.some(s => s.id === selectedBuilderSize)) selectedBuilderSize = sizes[0]?.id || '';
+      if (!bases.some(b => b.id === selectedBuilderBase)) selectedBuilderBase = bases[0]?.id || '';
+
+      sizesEl.innerHTML = sizes.map(sz => {
+        const active = selectedBuilderSize === sz.id;
+        return `
+          <button type="button" onclick="selectBuilderSize('${sz.id}')" class="p-2.5 rounded-3xl border-2 flex flex-col items-center transition-all active:scale-95 ${active ? 'border-fresa-600 bg-fresa-50' : 'border-fresa-100 bg-white'}">
+            <div class="${sz.h || 'h-7 w-6'} rounded-b-2xl rounded-t-md border-2 ${active ? 'border-fresa-600 bg-fresa-200' : 'border-fresa-300 bg-fresa-50'} flex items-center justify-center text-[10px] mb-1">🍓</div>
+            <span class="font-display font-bold text-xs text-fresa-800">${sz.label}</span>
+            <span class="text-[10px] text-rose-900/65">${sz.oz} • ${formatQ(sz.price)}</span>
+          </button>
+        `;
+      }).join('');
+
+      basesEl.innerHTML = bases.map(b => {
+        const active = selectedBuilderBase === b.id;
+        return `
+          <button type="button" onclick="selectBuilderBase('${b.id}')" class="flex items-center gap-2 p-2.5 rounded-3xl border-2 text-left transition-all active:scale-95 ${active ? 'border-fresa-600 bg-fresa-50' : 'border-fresa-100 bg-white'}">
+            <span class="w-8 h-8 rounded-full bg-fresa-100 flex items-center justify-center text-sm shrink-0">${b.icon || '🥛'}</span>
+            <div class="min-w-0 leading-tight">
+              <p class="text-[11px] font-bold text-fresa-800 truncate">${b.name}</p>
+              <p class="text-[10px] font-semibold text-fresa-600">${b.price > 0 ? '+' + formatQ(b.price) : 'Incluida'}</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      topsEl.innerHTML = state.toppings.map(t => {
+        const checked = selectedBuilderToppings.includes(t.id);
+        return `
+          <button type="button" onclick="toggleBuilderTopping('${t.id}')" class="flex items-center gap-1.5 p-2 rounded-3xl border-2 text-left transition-all active:scale-95 ${checked ? 'border-fresa-600 bg-fresa-50' : 'border-fresa-100 bg-white'}">
+            ${renderToppingBadge(t, 'w-7 h-7 text-sm')}
+            <div class="min-w-0 flex-1 leading-tight">
+              <p class="text-[11px] font-bold text-fresa-800 truncate">${t.name}</p>
+              <p class="text-[10px] font-semibold text-fresa-600">+${formatQ(t.price)}</p>
+            </div>
+            ${checked ? '<span class="text-[10px] font-extrabold text-fresa-600">✓</span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      const sz = sizes.find(x => x.id === selectedBuilderSize) || sizes[0];
+      const base = bases.find(x => x.id === selectedBuilderBase) || bases[0];
+      const tops = state.toppings.filter(t => selectedBuilderToppings.includes(t.id));
+      const total = Number(sz?.price || 0) + Number(base?.price || 0) + tops.reduce((s, t) => s + Number(t.price || 0), 0);
+
+      document.getElementById('builderTotalPrice').textContent = formatQ(total);
+      document.getElementById('builderSummaryText').textContent =
+        `${sz?.name || ''} • ${base?.name || ''}${tops.length ? ' • + ' + tops.map(t => t.name).join(', ') : ''}`;
+    }
+
+    function selectBuilderSize(id) { selectedBuilderSize = id; renderCupBuilder(); }
+    function selectBuilderBase(id) { selectedBuilderBase = id; renderCupBuilder(); }
+    function toggleBuilderTopping(id) {
+      selectedBuilderToppings = selectedBuilderToppings.includes(id)
+        ? selectedBuilderToppings.filter(x => x !== id)
+        : [...selectedBuilderToppings, id];
+      renderCupBuilder();
+    }
+
+    function addCustomCupToCart() {
+      const sz = state.builderSizes.find(x => x.id === selectedBuilderSize) || state.builderSizes[0];
+      const base = state.builderBases.find(x => x.id === selectedBuilderBase) || state.builderBases[0];
+      const tops = state.toppings.filter(t => selectedBuilderToppings.includes(t.id));
+      const total = Number(sz?.price || 0) + Number(base?.price || 0) + tops.reduce((s, t) => s + Number(t.price || 0), 0);
+
+      cart.push({
+        uid: Date.now() + Math.random(),
+        name: `Vaso Armado (${sz?.oz || '12 oz'})`,
+        price: total,
+        qty: 1,
+        toppings: [base?.name || 'Crema Especial', ...tops.map(t => t.name)]
+      });
+
+      selectedBuilderToppings = [];
+      renderCupBuilder();
+      updateCartUI();
+      launchCelebrationCanvas();
+      showToast('🍓 Vaso agregado a Mi Pedido');
+      scrollToSection('mi-pedido');
+    }
+
+    // ---------- PRODUCT MODAL ----------
+    function openProductModal(id) {
+      const p = state.products.find(x => x.id === id);
+      if (!p) return;
+      currentModalProduct = p;
+      modalQty = 1;
+      document.getElementById('modalProductImg').src = p.image;
+      document.getElementById('modalProductName').textContent = p.name;
+      document.getElementById('modalProductDesc').textContent = p.desc;
+      document.getElementById('modalProductPrice').textContent = formatQ(p.price);
+      document.getElementById('modalQty').textContent = modalQty;
+      document.getElementById('modalToppingsList').innerHTML = state.toppings.map(t => `
+        <label class="flex items-center justify-between gap-1 p-2 rounded-2xl border border-fresa-100 bg-fresa-50/70 text-xs cursor-pointer">
+          <span class="flex items-center gap-1.5 min-w-0">
+            <input type="checkbox" value="${t.id}" onchange="recalcModalTotal()" class="topping-chk accent-fresa-600" />
+            <span class="truncate">${t.name}</span>
+          </span>
+          <span class="font-bold text-fresa-700 shrink-0">+${formatQ(t.price)}</span>
+        </label>
+      `).join('');
+      recalcModalTotal();
+      const modal = document.getElementById('productModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeProductModal() {
+      const modal = document.getElementById('productModal');
+      modal?.classList.add('hidden');
+      modal?.classList.remove('flex');
+    }
+
+    function changeModalQty(d) {
+      modalQty = Math.max(1, modalQty + d);
+      document.getElementById('modalQty').textContent = modalQty;
+      recalcModalTotal();
+    }
+
+    function recalcModalTotal() {
+      if (!currentModalProduct) return;
+      const checked = Array.from(document.querySelectorAll('.topping-chk:checked'));
+      const extra = checked.reduce((sum, el) => sum + (state.toppings.find(t => t.id === el.value)?.price || 0), 0);
+      document.getElementById('modalBtnTotal').textContent = formatQ((currentModalProduct.price + extra) * modalQty);
+    }
+
+    function confirmAddToCart() {
+      if (!currentModalProduct) return;
+      const checked = Array.from(document.querySelectorAll('.topping-chk:checked'));
+      const names = checked.map(el => state.toppings.find(t => t.id === el.value)?.name).filter(Boolean);
+      const extra = checked.reduce((sum, el) => sum + (state.toppings.find(t => t.id === el.value)?.price || 0), 0);
+      cart.push({
+        uid: Date.now() + Math.random(),
+        name: currentModalProduct.name,
+        price: currentModalProduct.price + extra,
+        qty: modalQty,
+        toppings: names
+      });
+      closeProductModal();
+      updateCartUI();
+      showToast('✅ Agregado a Mi Pedido');
+    }
+
+    // ---------- CART & CHECKOUT ----------
+    function changeCartQty(uid, delta) {
+      const item = cart.find(i => i.uid === uid);
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) cart = cart.filter(i => i.uid !== uid);
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const qty = cart.reduce((s, i) => s + i.qty, 0);
+      const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const zoneInfo = getDeliveryZoneInfo();
+      const del = qty > 0 ? zoneInfo.fee : 0;
+      const total = sub + del;
+
+      const box = document.getElementById('inlineCartItems');
+      if (box) {
+        if (cart.length === 0) {
+          box.innerHTML = '<div class="text-center py-6 bg-fresa-50/70 rounded-3xl border border-dashed border-fresa-200 text-xs text-rose-900/60">Tu pedido está vacío. Arma tu vaso o elige un antojo.</div>';
+        } else {
+          box.innerHTML = cart.map(i => `
+            <div class="flex items-center justify-between gap-2 bg-fresa-50 p-3 rounded-3xl border border-fresa-100">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-fresa-800 truncate">${i.name}</p>
+                ${i.toppings?.length ? `<p class="text-[10px] text-rose-900/70 truncate">${i.toppings.join(', ')}</p>` : ''}
+                <p class="text-[11px] font-bold text-fresa-600">${formatQ(i.price * i.qty)}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="changeCartQty(${i.uid}, -1)" class="w-7 h-7 rounded-full bg-white border border-fresa-200 font-bold text-xs">-</button>
+                <span class="w-5 text-center text-xs font-bold">${i.qty}</span>
+                <button type="button" onclick="changeCartQty(${i.uid}, 1)" class="w-7 h-7 rounded-full bg-white border border-fresa-200 font-bold text-xs">+</button>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      const subEl = document.getElementById('inlineSubtotal');
+      const delEl = document.getElementById('inlineDelivery');
+      const totEl = document.getElementById('inlineGrandTotal');
+      if (subEl) subEl.textContent = formatQ(sub);
+      if (delEl) delEl.textContent = formatQ(del);
+      const delLbl = document.getElementById('inlineDeliveryLabel');
+      if (delLbl) delLbl.textContent = qty > 0 ? (zoneInfo.isInside ? `Envío • Dentro (${zoneInfo.distKm.toFixed(1)} km)` : `Envío • Fuera (${zoneInfo.distKm.toFixed(1)} km)`) : 'Envío (burbuja)';
+      if (totEl) totEl.textContent = formatQ(total);
+    }
+
+    function syncPinCoords(lat, lng) {
+      checkoutCoords = { lat, lng };
+      const el = document.getElementById('inlineCoordsText');
+      if (el) el.textContent = `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
+      if (inlineCheckoutMarker) inlineCheckoutMarker.setLatLng([lat, lng]);
+      updateCheckoutZoneCircle();
+      updateCartUI();
+    }
+
+    function initInlineCheckoutMap() {
+      const mapEl = document.getElementById('inlineCheckoutMap');
+      if (!mapEl) return;
+      if (typeof L === 'undefined') {
+        mapEl.innerHTML = `<button type="button" onclick="useCustomerGPS()" class="px-4 py-2 rounded-full bg-fresa-600 text-white text-xs font-bold">Usar GPS de Zacapa</button>`;
+        return;
+      }
+      if (inlineCheckoutMap) {
+        try { inlineCheckoutMap.invalidateSize(); } catch (_e) {}
+        return;
+      }
+      try {
+        inlineCheckoutMap = L.map('inlineCheckoutMap').setView([checkoutCoords.lat, checkoutCoords.lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(inlineCheckoutMap);
+        const pin = L.divIcon({
+          className: 'custom-leaflet-pin',
+          html: '<div style="background:#e11d48;color:#fff;width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.25);">📍</div>',
+          iconSize: [32, 32], iconAnchor: [16, 32]
+        });
+        inlineCheckoutMarker = L.marker([checkoutCoords.lat, checkoutCoords.lng], { draggable: true, icon: pin }).addTo(inlineCheckoutMap);
+        inlineCheckoutMarker.on('dragend', () => {
+          const p = inlineCheckoutMarker.getLatLng();
+          syncPinCoords(p.lat, p.lng);
+        });
+        inlineCheckoutMap.on('click', e => syncPinCoords(e.latlng.lat, e.latlng.lng));
+        updateCheckoutZoneCircle();
+      } catch (_err) {
+        inlineCheckoutMap = null;
+      }
+    }
+
+    function useCustomerGPS() {
+      if (!navigator.geolocation) return showToast('GPS no disponible', 'error');
+      navigator.geolocation.getCurrentPosition(pos => {
+        syncPinCoords(pos.coords.latitude, pos.coords.longitude);
+        inlineCheckoutMap?.setView([pos.coords.latitude, pos.coords.longitude], 15);
+        showToast('📍 Ubicación GPS actualizada');
+      }, () => showToast('No se pudo obtener el GPS', 'error'));
+    }
+
+    function toggleManualAddressBox() {
+      const box = document.getElementById('manualAddressBox');
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        setTimeout(() => document.getElementById('inlineRef')?.focus(), 60);
+      }
+    }
+
+    function submitOrder() {
+      if (cart.length === 0) return showToast('Agrega al menos un producto primero', 'error');
+      const name = document.getElementById('inlineName')?.value.trim();
+      const phone = document.getElementById('inlinePhone')?.value.trim();
+      const manualRef = document.getElementById('inlineRef')?.value.trim() || '';
+      const note = document.getElementById('inlineNote')?.value.trim() || '';
+      const payment = document.getElementById('inlinePayment')?.value || 'Efectivo contra entrega';
+      if (!name || !phone) return showToast('Completa tu nombre y teléfono', 'error');
+      const reference = manualRef || `Pin GPS (${checkoutCoords.lat.toFixed(5)}, ${checkoutCoords.lng.toFixed(5)})`;
+
+      const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
+      const del = getDeliveryZoneInfo().fee;
+      const order = {
+        id: state.nextOrderId++,
+        customer: name, phone, reference, note, payment,
+        status: 'Nuevo',
+        lat: checkoutCoords.lat, lng: checkoutCoords.lng,
+        items: JSON.parse(JSON.stringify(cart)),
+        total: sub + del,
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      state.orders.unshift(order);
+      state.selectedOrderIds.unshift(order.id);
+      saveState();
+
+      cart = [];
+      updateCartUI();
+      const banner = document.getElementById('orderConfirmationBanner');
+      if (banner) {
+        banner.classList.remove('hidden');
+        banner.innerHTML = `<p class="font-bold">✅ Pedido #${order.id} confirmado en la vista previa</p><p>Gracias ${order.customer}. Total: <strong>${formatQ(order.total)}</strong> (${payment}).</p>`;
+      }
+      launchCelebrationCanvas();
+      showToast(`🎉 Pedido #${order.id} confirmado`);
+    }
+
+    // ---------- ADMIN: POS, ORDERS, DRIVER, CMS ----------
+    function renderAdminStats() {
+      const posTotal = state.posSales.reduce((s, x) => s + x.total, 0);
+      const delTotal = state.orders.reduce((s, x) => s + x.total, 0);
+      document.getElementById('statPosTotal').textContent = formatQ(posTotal);
+      document.getElementById('statDeliveryTotal').textContent = formatQ(delTotal);
+      document.getElementById('statDayTotal').textContent = formatQ(posTotal + delTotal);
+    }
+
+    function renderPosProducts() {
+      const grid = document.getElementById('posProductsGrid');
+      if (!grid) return;
+      grid.innerHTML = state.products.filter(p => p.available).map(p => `
+        <button type="button" onclick="addToPosTicket('${p.id}')" class="bg-slate-50 hover:bg-fresa-50 border border-slate-200 rounded-2xl p-3 text-left transition-all active:scale-95">
+          <p class="text-xs font-bold text-slate-900 truncate">${p.name}</p>
+          <p class="text-xs font-extrabold text-fresa-600 mt-0.5">${formatQ(p.price)}</p>
+        </button>
+      `).join('');
+      renderPosTicket();
+    }
+
+    function addToPosTicket(id) {
+      const p = state.products.find(x => x.id === id);
+      if (!p) return;
+      const found = posTicket.find(i => i.id === id);
+      if (found) found.qty++;
+      else posTicket.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+      renderPosTicket();
+    }
+
+    function clearPosTicket() { posTicket = []; renderPosTicket(); }
+
+    function renderPosTicket() {
+      const box = document.getElementById('posTicketItems');
+      const totalEl = document.getElementById('posTicketTotal');
+      if (!box || !totalEl) return;
+      box.innerHTML = posTicket.length
+        ? posTicket.map(i => `<div class="flex justify-between bg-slate-50 px-3 py-1.5 rounded-xl"><span>${i.qty}x ${i.name}</span><b>${formatQ(i.price * i.qty)}</b></div>`).join('')
+        : '<p class="text-slate-400 text-center py-6">Sin artículos</p>';
+      totalEl.textContent = formatQ(posTicket.reduce((s, i) => s + i.price * i.qty, 0));
+
+      const hist = document.getElementById('posHistoryList');
+      if (hist) {
+        hist.innerHTML = state.posSales.length
+          ? state.posSales.slice(0, 6).map(s => `<div class="flex justify-between"><span>${s.time} • ${s.method}</span><b>${formatQ(s.total)}</b></div>`).join('')
+          : '<p class="text-slate-400 italic">Sin ventas aún</p>';
+      }
+    }
+
+    function completePosSale() {
+      if (!posTicket.length) return showToast('Recibo vacío', 'error');
+      const total = posTicket.reduce((s, i) => s + i.price * i.qty, 0);
+      const method = document.getElementById('posPaymentMethod')?.value || 'Efectivo';
+      state.posSales.unshift({ id: Date.now(), total, method, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+      posTicket = [];
+      renderPosTicket();
+      renderAdminStats();
+      showToast('💵 Venta local registrada');
+    }
+
+    function renderAdminOrders() {
+      const list = document.getElementById('adminOrdersList');
+      const bar = document.getElementById('selectedOrdersBar');
+      const badge = document.getElementById('selectedCountBadge');
+      const genBtn = document.getElementById('generateRouteBtn');
+      if (!list) return;
+
+      const selectedCount = state.selectedOrderIds.length;
+      if (bar && badge) {
+        badge.textContent = selectedCount;
+        bar.classList.toggle('hidden', selectedCount === 0);
+      }
+      if (genBtn) {
+        const showRoute = selectedCount >= 2;
+        genBtn.classList.toggle('hidden', !showRoute);
+        genBtn.classList.toggle('flex', showRoute);
+      }
+
+      const statusMeta = [
+        { key: 'Nuevo', label: '🆕 Nuevo', active: 'bg-amber-500 text-white border-amber-500' },
+        { key: 'Preparando', label: '👩‍🍳 Preparando', active: 'bg-fresa-600 text-white border-fresa-600' },
+        { key: 'Listo', label: '🍓 Listo', active: 'bg-purple-600 text-white border-purple-600' },
+        { key: 'En camino', label: '🛵 En camino', active: 'bg-sky-600 text-white border-sky-600' },
+        { key: 'Entregado', label: '✅ Entregado', active: 'bg-emerald-600 text-white border-emerald-600' }
+      ];
+
+      list.innerHTML = state.orders.map(o => {
+        const checked = state.selectedOrderIds.includes(o.id);
+        return `
+          <div class="bg-white rounded-[2rem] border-2 ${checked ? 'border-fresa-500 shadow-card' : 'border-slate-200'} p-4 space-y-3 transition-all">
+            <div class="flex items-start justify-between gap-2">
+              <label class="flex items-start gap-2.5 cursor-pointer min-w-0">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrderSelect(${o.id})" class="mt-1 w-4 h-4 accent-fresa-600 rounded shrink-0" />
+                <div class="min-w-0">
+                  <h4 class="font-display font-bold text-slate-900 text-sm truncate">🍓 #${o.id} • ${o.customer}</h4>
+                  <p class="text-[11px] text-slate-500 truncate">📍 ${o.reference} • 🕒 ${o.createdAt}</p>
+                  <p class="text-[11px] text-slate-600 font-medium">📞 ${o.phone} • 💳 ${o.payment}</p>
+                </div>
+              </label>
+              <div class="text-right shrink-0">
+                <span class="font-display font-bold text-fresa-600 text-base block">${formatQ(o.total)}</span>
+                <span class="text-[10px] font-bold text-slate-500">A cobrar</span>
+              </div>
+            </div>
+
+            <div class="text-xs bg-fresa-50/80 border border-fresa-100 rounded-2xl p-3 space-y-1.5">
+              ${o.items.map(i => `
+                <div class="leading-snug">
+                  <p class="font-bold text-slate-900">🍓 ${i.qty}x ${i.name} <span class="text-fresa-600">(${formatQ(i.price * i.qty)})</span></p>
+                  ${i.toppings?.length ? `<p class="text-[11px] text-rose-900/75 pl-4">✨ Toppings: ${i.toppings.join(' • ')}</p>` : ''}
+                </div>
+              `).join('')}
+              ${o.note ? `<p class="text-[11px] text-amber-800 bg-amber-50 px-2.5 py-1 rounded-xl">📝 Nota: ${o.note}</p>` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${statusMeta.map(st => `
+                <button
+                  type="button"
+                  onclick="updateOrderStatus(${o.id}, '${st.key}')"
+                  class="px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${o.status === st.key ? st.active + ' shadow-xs' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}"
+                >${st.label}</button>
+              `).join('')}
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <a href="tel:+502${o.phone}" class="px-3 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">📞 Llamar</a>
+              <button type="button" onclick="sendSingleOrderToDriver(${o.id})" class="flex-1 bg-slate-900 hover:bg-fresa-600 text-white text-xs font-bold py-2 px-3.5 rounded-full flex items-center justify-center gap-1.5 transition-colors active:scale-95">
+                <i data-lucide="bike" class="w-3.5 h-3.5"></i> Enviar a repartidor
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      safeIcons();
+    }
+
+    function sendSingleOrderToDriver(id) {
+      state.selectedOrderIds = [id];
+      updateOrderStatus(id, 'En camino');
+      switchAdminTab('driver');
+      showToast(`🛵 Pedido #${id} enviado a Repartidor`);
+    }
+
+    function generateRouteFromSelection() {
+      if (state.selectedOrderIds.length < 2) return showToast('Selecciona 2 o más pedidos', 'error');
+      state.selectedOrderIds.forEach(id => {
+        const o = state.orders.find(x => x.id === id);
+        if (o && o.status !== 'Entregado') o.status = 'En camino';
+      });
+      renderAdminOrders();
+      switchAdminTab('driver');
+      showToast(`🗺️ Ruta generada con ${state.selectedOrderIds.length} paradas`);
+    }
+
+    function toggleOrderSelect(id) {
+      state.selectedOrderIds = state.selectedOrderIds.includes(id)
+        ? state.selectedOrderIds.filter(x => x !== id)
+        : [...state.selectedOrderIds, id];
+      renderAdminOrders();
+      renderDriverView();
+    }
+
+    function selectAllActiveOrders() {
+      state.selectedOrderIds = state.orders.filter(o => o.status !== 'Entregado').map(o => o.id);
+      renderAdminOrders();
+      renderDriverView();
+    }
+
+    function updateOrderStatus(id, status) {
+      const o = state.orders.find(x => x.id === id);
+      if (!o) return;
+      o.status = status;
+      renderAdminOrders();
+      renderDriverView();
+      showToast(`Pedido #${id} → ${status}`);
+    }
+
+    function getDriverLink() {
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+      return `${origin}${window.location.pathname}?ruta=${encodeURIComponent(state.selectedOrderIds.join(','))}`;
+    }
+
+    function buildDriverRouteSummaryText(assigned) {
+      if (!assigned.length) return 'No hay pedidos asignados a la ruta.';
+      const totalCobrar = assigned.reduce((sum, o) => sum + Number(o.total || 0), 0);
+      const header = `🛵 *Ruta Beli Fresitas (${assigned.length} parada${assigned.length > 1 ? 's' : ''})*\nEnlace: ${getDriverLink()}\n`;
+      const stops = assigned.map((o, idx) => {
+        const itemsText = o.items.map(i => `   • ${i.qty}x ${i.name}${i.toppings?.length ? ` (${i.toppings.join(', ')})` : ''}`).join('\n');
+        return [
+          `\n*Parada #${idx + 1} — Pedido #${o.id}: ${o.customer}*`,
+          `📍 ${o.reference} | 📞 ${o.phone}`,
+          `💳 ${o.payment} | 💰 *Cobrar: ${formatQ(o.total)}*`,
+          itemsText
+        ].join('\n');
+      }).join('\n');
+      return `${header}${stops}\n\n💵 *Total a cobrar en ruta: ${formatQ(totalCobrar)}*`;
+    }
+
+    function shareDriverRouteWhatsApp() {
+      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+      if (!assigned.length) return showToast('Selecciona al menos un pedido', 'error');
+      window.open(`https://wa.me/?text=${encodeURIComponent(buildDriverRouteSummaryText(assigned))}`, '_blank');
+    }
+
+    function copyDriverLink() {
+      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+      const link = getDriverLink();
+      const payload = assigned.length ? buildDriverRouteSummaryText(assigned) : link;
+      const input = document.getElementById('driverLinkPreviewInput');
+      if (input) input.value = link;
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = payload;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('🔗 Ruta y enlace copiados');
+      } catch (_err) {
+        showToast('Copia el enlace desde el campo', 'error');
+      }
+    }
+
+    function openGoogleMapsMultiStop() {
+      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+      if (!assigned.length) return showToast('No hay paradas seleccionadas', 'error');
+      const waypoints = assigned.map(o => `${o.lat},${o.lng}`).join('/');
+      window.open(`https://www.google.com/maps/dir/${waypoints}`, '_blank');
+    }
+
+    function createDriverLogoIcon() {
+      const logo = state.cms?.logo;
+      const content = logo
+        ? `<img src="${logo}" alt="Repartidor" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;" />`
+        : '<span style="font-size:18px;line-height:1;">🍓</span>';
+      return L.divIcon({
+        className: 'custom-leaflet-pin',
+        html: `<div style="width:42px;height:42px;border-radius:9999px;background:#ffffff;border:3px solid #0284c7;box-shadow:0 6px 16px rgba(2,132,199,0.45);display:flex;align-items:center;justify-content:center;overflow:hidden;">${content}</div>`,
+        iconSize: [42, 42],
+        iconAnchor: [21, 21]
+      });
+    }
+
+    function createCustomerPinIcon(index, isDelivered) {
+      const bg = isDelivered ? '#059669' : '#e11d48';
+      return L.divIcon({
+        className: 'custom-leaflet-pin',
+        html: `<div style="width:32px;height:32px;border-radius:9999px;background:${bg};color:#fff;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">${index + 1}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+    }
+
+    function setDriverGpsStatus(text) {
+      const el = document.getElementById('driverGpsStatus');
+      if (el) el.textContent = text;
+    }
+
+    function toggleDriverLiveGPS(centerNow = false) {
+      if (!navigator.geolocation) {
+        setDriverGpsStatus('⚠️ GPS no soportado en este dispositivo');
+        return showToast('GPS no disponible', 'error');
+      }
+      setDriverGpsStatus('📡 Conectando GPS en tiempo real...');
+      if (driverWatchId !== null) {
+        navigator.geolocation.clearWatch(driverWatchId);
+        driverWatchId = null;
+      }
+      driverWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          driverCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setDriverGpsStatus(`🟢 GPS activo (${driverCoords.lat.toFixed(4)}, ${driverCoords.lng.toFixed(4)})`);
+          initDriverMap(centerNow);
+        },
+        () => {
+          setDriverGpsStatus('⚠️ Sin permiso GPS • Usando ubicación base Zacapa');
+          initDriverMap(centerNow);
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+      if (centerNow) showToast('📡 Siguiendo tu GPS en tiempo real');
+    }
+
+    async function fetchRoadRouteCoords(waypoints) {
+      if (waypoints.length < 2) return waypoints;
+      const sig = waypoints.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(';');
+      if (sig === lastRouteSignature && cachedRoadCoords) return cachedRoadCoords;
+      const coordStr = waypoints.map(p => `${p[1]},${p[0]}`).join(';');
+      try {
+        const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`);
+        if (!res.ok) throw new Error('OSRM response not ok');
+        const data = await res.json();
+        const geom = data?.routes?.[0]?.geometry?.coordinates;
+        if (Array.isArray(geom) && geom.length > 1) {
+          cachedRoadCoords = geom.map(([lng, lat]) => [lat, lng]);
+          lastRouteSignature = sig;
+          return cachedRoadCoords;
+        }
+      } catch (_err) {}
+      return waypoints;
+    }
+
+    async function initDriverMap(shouldFit = true) {
+      const mapEl = document.getElementById('driverMap');
+      if (!mapEl) return;
+      if (typeof L === 'undefined') {
+        mapEl.innerHTML = '<p class="text-xs text-slate-500">Mapa no disponible sin conexión.</p>';
+        return;
+      }
+      try {
+        if (!driverMap) {
+          driverMap = L.map('driverMap').setView([driverCoords.lat, driverCoords.lng], 14);
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(driverMap);
+          driverLayerGroup = L.layerGroup().addTo(driverMap);
+        }
+        driverMap.invalidateSize();
+        driverLayerGroup.clearLayers();
+
+        const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+        const driverPt = [driverCoords.lat, driverCoords.lng];
+
+        const driverMarker = L.marker(driverPt, { icon: createDriverLogoIcon(), zIndexOffset: 1000 })
+          .bindPopup(`<b>🛵 Repartidor (${state.cms.brandName})</b><br>Ubicación en vivo`);
+        driverLayerGroup.addLayer(driverMarker);
+
+        const pts = [driverPt];
+        assigned.forEach((o, i) => {
+          const pt = [o.lat, o.lng];
+          const marker = L.marker(pt, { icon: createCustomerPinIcon(i, o.status === 'Entregado') })
+            .bindPopup(`<b>Parada #${i + 1}: ${o.customer}</b><br>${o.reference}<br>Cobrar: ${formatQ(o.total)}`);
+          driverLayerGroup.addLayer(marker);
+          pts.push(pt);
+        });
+
+        if (pts.length > 1) {
+          const roadPts = await fetchRoadRouteCoords(pts);
+          driverLayerGroup.addLayer(L.polyline(roadPts, { color: '#1d4ed8', weight: 8, opacity: 0.35 }));
+          driverLayerGroup.addLayer(L.polyline(roadPts, { color: '#0ea5e9', weight: 5, opacity: 0.95 }));
+          if (shouldFit) driverMap.fitBounds(pts, { padding: [28, 28] });
+        } else if (shouldFit) {
+          driverMap.setView(driverPt, 15);
+        }
+      } catch (_err) {}
+    }
+
+    function renderDriverView() {
+      const input = document.getElementById('driverLinkPreviewInput');
+      if (input) input.value = getDriverLink();
+      const assigned = state.orders.filter(o => state.selectedOrderIds.includes(o.id));
+      const countEl = document.getElementById('driverHeaderCount');
+      const totalCobrar = assigned.reduce((sum, o) => sum + Number(o.total || 0), 0);
+      if (countEl) countEl.textContent = `${assigned.length} pedido(s) asignado(s) • Cobrar total: ${formatQ(totalCobrar)}`;
+
+      const summaryEl = document.getElementById('driverRouteSummaryText');
+      if (summaryEl) summaryEl.textContent = buildDriverRouteSummaryText(assigned);
+
+      const box = document.getElementById('driverOrdersContainer');
+      if (!box) return;
+      if (!assigned.length) {
+        box.innerHTML = '<div class="bg-white rounded-[2rem] border border-slate-200 p-5 text-center text-xs text-slate-500">Selecciona pedidos en Pedidos para armar la ruta.</div>';
+        return;
+      }
+      box.innerHTML = assigned.map((o, i) => `
+        <div class="bg-white rounded-[2rem] border border-slate-200 p-4 space-y-3">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-extrabold bg-fresa-100 text-fresa-700 px-2.5 py-0.5 rounded-full">Parada #${i + 1}</span>
+                <span class="text-[10px] font-bold ${o.status === 'Entregado' ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'} px-2.5 py-0.5 rounded-full">${o.status}</span>
+              </div>
+              <h4 class="font-display font-bold text-slate-900 text-base mt-1">#${o.id} • ${o.customer}</h4>
+              <p class="text-xs text-slate-500">📍 ${o.reference} • 📞 ${o.phone} • 💳 <b>${o.payment}</b></p>
+            </div>
+            <div class="text-right bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-1.5 shrink-0">
+              <p class="text-[10px] font-bold text-emerald-700 uppercase">Cobrar</p>
+              <p class="font-display font-bold text-emerald-800 text-base">${formatQ(o.total)}</p>
+            </div>
+          </div>
+
+          <div class="bg-fresa-50/80 border border-fresa-100 rounded-2xl p-3 text-xs space-y-1">
+            ${o.items.map(item => `
+              <div>
+                <p class="font-bold text-slate-900">🍓 ${item.qty}x ${item.name} — ${formatQ(item.price * item.qty)}</p>
+                ${item.toppings?.length ? `<p class="text-[11px] text-rose-900/75 pl-4">✨ Toppings: ${item.toppings.join(' • ')}</p>` : ''}
+              </div>
+            `).join('')}
+            ${o.note ? `<p class="text-[11px] text-amber-800 pt-1">📝 ${o.note}</p>` : ''}
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <a href="tel:+502${o.phone}" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-3 rounded-full text-center transition-all active:scale-95">📞 Llamar</a>
+            <a href="https://wa.me/502${String(o.phone || '').replace(/\D/g, '')}" target="_blank" rel="noopener noreferrer" class="bg-fresa-600 hover:bg-fresa-700 text-white text-xs font-bold py-2.5 px-3 rounded-full text-center transition-all active:scale-95">📲 WhatsApp</a>
+            <button type="button" onclick="updateOrderStatus(${o.id}, 'Entregado')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold py-2.5 px-3 rounded-full transition-all active:scale-95">
+              ${o.status === 'Entregado' ? '✅ Entregado' : 'Entregado'}
+            </button>
+          </div>
+        </div>
+      `).join('');
+      initDriverMap(true);
+    }
+
+    // ---------- CMS ----------
+    function renderCmsFields() {
+      const c = state.cms;
+      const map = {
+        cmsBrandName: c.brandName, cmsSlogan: c.slogan, cmsMenuTitle: c.menuTitle,
+        cmsDeliveryInside: c.deliveryFeeInside ?? c.deliveryFee ?? 10,
+        cmsDeliveryOutside: c.deliveryFeeOutside ?? ((c.deliveryFee ?? 10) * 2),
+        cmsDeliveryRadius: c.deliveryRadiusKm ?? 10, cmsAddress: c.address, cmsHours: c.hours,
+        cmsPhone: c.phone, cmsAdminPin: c.adminPin || DEFAULT_ADMIN_PIN,
+        cmsTiktok: c.tiktokUrl, cmsInstagram: c.instagramUrl, cmsWaze: c.wazeUrl
+      };
+      Object.entries(map).forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; });
+      const heroPrev = document.getElementById('cmsHeroImgPreview');
+      if (heroPrev && c.heroBanner) heroPrev.src = c.heroBanner;
+      const logoPrev = document.getElementById('cmsLogoPreview');
+      const logoFb = document.getElementById('cmsLogoFallback');
+      if (logoPrev && logoFb) {
+        if (c.logo) { logoPrev.src = c.logo; logoPrev.classList.remove('hidden'); logoFb.classList.add('hidden'); }
+        else { logoPrev.classList.add('hidden'); logoFb.classList.remove('hidden'); }
+      }
+      updateCmsOriginUI();
+    }
+
+    function updateCmsField(key, val) { state.cms[key] = val; renderClientView(); }
+
+    function updateAdminPin(val) {
+      const clean = String(val || '').replace(/\D/g, '').slice(0, 6);
+      state.cms.adminPin = clean || DEFAULT_ADMIN_PIN;
+    }
+
+    function handleImageUpload(e, target, id = null) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const imageUrl = reader.result;
+        if (target === 'logo') { state.cms.logo = imageUrl; renderCmsFields(); }
+        else if (target === 'heroBanner') { state.cms.heroBanner = imageUrl; renderCmsFields(); }
+        else if (target === 'product' && id) { const p = state.products.find(x => x.id === id); if (p) p.image = imageUrl; renderCmsProducts(); }
+        else if (target === 'topping' && id) { const t = state.toppings.find(x => x.id === id); if (t) t.image = imageUrl; renderCmsToppings(); }
+        renderClientView();
+        showToast('🖼️ Imagen actualizada');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderCmsProducts() {
+      const box = document.getElementById('cmsProductsList');
+      if (!box) return;
+      box.innerHTML = state.products.map(p => `
+        <div class="border border-slate-200 rounded-3xl p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <div class="flex items-center gap-2 shrink-0">
+            <label class="cursor-pointer shrink-0">
+              <img src="${p.image}" class="w-16 h-14 rounded-2xl object-cover bg-fresa-50 border border-slate-200" />
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'product', '${p.id}')" />
+            </label>
+            <label class="inline-flex items-center gap-1 bg-fresa-50 hover:bg-fresa-100 text-fresa-700 border border-fresa-200 text-xs font-bold px-3 py-1.5 rounded-full cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Subir foto
+              <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'product', '${p.id}')" />
+            </label>
+          </div>
+          <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+            <input value="${p.name}" oninput="updateProductField('${p.id}', 'name', this.value)" class="px-3 py-1.5 text-xs rounded-full border border-slate-300" />
+            <input type="number" step="0.5" value="${p.price}" oninput="updateProductField('${p.id}', 'price', parseFloat(this.value) || 0)" class="px-3 py-1.5 text-xs rounded-full border border-slate-300" />
+            <input value="${p.desc}" oninput="updateProductField('${p.id}', 'desc', this.value)" class="px-3 py-1.5 text-xs rounded-full border border-slate-300" />
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="updateProductField('${p.id}', 'available', ${!p.available}); renderCmsProducts();" class="px-3 py-1.5 rounded-full text-xs font-bold ${p.available ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${p.available ? 'Activo' : 'Agotado'}</button>
+            <button type="button" onclick="deleteProduct('${p.id}')" class="text-rose-600 text-xs font-bold px-2">Eliminar</button>
+          </div>
+        </div>
+      `).join('');
+      safeIcons();
+    }
+
+    function updateProductField(id, field, val) {
+      const p = state.products.find(x => x.id === id);
+      if (!p) return;
+      p[field] = val;
+      renderPosProducts(); renderClientView();
+    }
+
+    function addNewProduct() {
+      state.products.unshift({
+        id: 'p' + Date.now(), name: 'Nuevo Antojo', category: 'Especiales', price: 30,
+        desc: 'Editable desde el CMS.', image: 'https://placehold.co/500x380/fde2e9/e11d48?text=Nuevo', available: true
+      });
+      renderCmsProducts(); renderPosProducts(); renderClientView();
+    }
+
+    function deleteProduct(id) {
+      state.products = state.products.filter(x => x.id !== id);
+      renderCmsProducts(); renderPosProducts(); renderClientView();
+    }
+
+    function renderCmsSizes() {
+      const box = document.getElementById('cmsSizesList');
+      if (!box) return;
+      box.innerHTML = state.builderSizes.map(sz => `
+        <div class="border border-slate-200 rounded-3xl p-3.5 space-y-2.5 bg-slate-50/40">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input value="${sz.label}" placeholder="Tamaño" oninput="updateBuilderSizeField('${sz.id}', 'label', this.value)" class="w-full min-w-0 px-3 py-1.5 text-xs rounded-full border border-slate-300 bg-white" />
+            <input value="${sz.oz}" placeholder="Onzas" oninput="updateBuilderSizeField('${sz.id}', 'oz', this.value)" class="w-full min-w-0 px-3 py-1.5 text-xs rounded-full border border-slate-300 bg-white" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-white border border-slate-300 rounded-full px-3 py-1">
+              <span class="text-xs font-extrabold text-fresa-700 shrink-0">Q</span>
+              <input type="number" step="0.5" value="${sz.price}" oninput="updateBuilderSizeField('${sz.id}', 'price', parseFloat(this.value) || 0)" class="w-full min-w-0 text-xs font-bold text-slate-900 focus:outline-none bg-transparent" />
+            </div>
+            <button type="button" onclick="deleteBuilderSize('${sz.id}')" class="shrink-0 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200">Eliminar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateBuilderSizeField(id, field, val) {
+      const sz = state.builderSizes.find(x => x.id === id);
+      if (!sz) return;
+      sz[field] = val;
+      if (field === 'label' || field === 'oz') sz.name = `Vaso ${sz.label} (${sz.oz})`;
+      renderCupBuilder();
+    }
+
+    function addBuilderSize() {
+      const n = state.builderSizes.length + 1;
+      state.builderSizes.push({ id: 'sz' + Date.now(), label: `Tamaño ${n}`, oz: '20 oz', name: `Vaso Tamaño ${n} (20 oz)`, price: 40, h: 'h-8 w-7' });
+      renderCmsSizes(); renderCupBuilder();
+    }
+
+    function deleteBuilderSize(id) {
+      state.builderSizes = state.builderSizes.filter(x => x.id !== id);
+      renderCmsSizes(); renderCupBuilder();
+    }
+
+    function renderCmsBases() {
+      const box = document.getElementById('cmsBasesList');
+      if (!box) return;
+      box.innerHTML = state.builderBases.map(b => `
+        <div class="border border-slate-200 rounded-3xl p-3.5 space-y-2.5 bg-slate-50/40">
+          <div class="flex items-center gap-2">
+            <input value="${b.icon || '🥛'}" oninput="updateBuilderBaseField('${b.id}', 'icon', this.value)" class="w-12 shrink-0 px-2 py-1.5 text-center text-sm rounded-full border border-slate-300 bg-white" />
+            <input value="${b.name}" oninput="updateBuilderBaseField('${b.id}', 'name', this.value)" class="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-full border border-slate-300 bg-white" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-white border border-slate-300 rounded-full px-3 py-1">
+              <span class="text-xs font-extrabold text-fresa-700 shrink-0">Q</span>
+              <input type="number" step="0.5" value="${b.price}" oninput="updateBuilderBaseField('${b.id}', 'price', parseFloat(this.value) || 0)" class="w-full min-w-0 text-xs font-bold text-slate-900 focus:outline-none bg-transparent" />
+            </div>
+            <button type="button" onclick="deleteBuilderBase('${b.id}')" class="shrink-0 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200">Eliminar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateBuilderBaseField(id, field, val) {
+      const b = state.builderBases.find(x => x.id === id);
+      if (!b) return;
+      b[field] = val;
+      renderCupBuilder();
+    }
+
+    function addBuilderBase() {
+      state.builderBases.push({ id: 'b' + Date.now(), name: 'Nueva Base', price: 4, icon: '🍓' });
+      renderCmsBases(); renderCupBuilder();
+    }
+
+    function deleteBuilderBase(id) {
+      state.builderBases = state.builderBases.filter(x => x.id !== id);
+      renderCmsBases(); renderCupBuilder();
+    }
+
+    function renderCmsToppings() {
+      const box = document.getElementById('cmsToppingsList');
+      if (!box) return;
+      box.innerHTML = state.toppings.map(t => `
+        <div class="border border-slate-200 rounded-3xl p-3 space-y-2.5 bg-slate-50/40">
+          <div class="flex items-center gap-2">
+            <input value="${t.emoji || getToppingEmojiFallback(t.name)}" title="Emoji del topping" oninput="updateToppingField('${t.id}', 'emoji', this.value)" class="w-12 shrink-0 px-2 py-1.5 text-center text-sm rounded-full border border-slate-300 bg-white" />
+            <input value="${t.name}" oninput="updateToppingField('${t.id}', 'name', this.value)" class="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-full border border-slate-300 bg-white" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-1 min-w-0 bg-white border border-slate-300 rounded-full px-3 py-1">
+              <span class="text-xs font-extrabold text-fresa-700 shrink-0">Q</span>
+              <input type="number" step="0.5" value="${t.price}" oninput="updateToppingField('${t.id}', 'price', parseFloat(this.value) || 0)" class="w-full min-w-0 text-xs font-bold text-slate-900 focus:outline-none bg-transparent" />
+            </div>
+            <button type="button" onclick="deleteTopping('${t.id}')" class="shrink-0 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200">Eliminar</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateToppingField(id, field, val) {
+      const t = state.toppings.find(x => x.id === id);
+      if (!t) return;
+      t[field] = val;
+      renderCupBuilder();
+    }
+
+    function addNewTopping() {
+      state.toppings.push({ id: 't' + Date.now(), name: 'Extra', price: 5, emoji: '✨', image: '' });
+      renderCmsToppings(); renderCupBuilder();
+    }
+
+    function deleteTopping(id) {
+      state.toppings = state.toppings.filter(x => x.id !== id);
+      selectedBuilderToppings = selectedBuilderToppings.filter(x => x !== id);
+      renderCmsToppings(); renderCupBuilder();
+    }
+
+    function exportStateJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'beli_fresitas_backup.json';
+      a.click();
+      showToast('📦 JSON exportado');
+    }
+
+    function importStateJson(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(r.result);
+          state = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed, cms: { ...DEFAULT_STATE.cms, ...(parsed.cms || {}) } };
+          renderClientView(); renderCmsFields(); renderCmsProducts(); renderCmsSizes(); renderCmsBases(); renderCmsToppings();
+          showToast('✅ Respaldo importado');
+        } catch { showToast('Archivo JSON inválido', 'error'); }
+      };
+      r.readAsText(file);
+    }
+
+    function resetCatalogToDefault() {
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      cmsOriginPinLocked = false;
+      renderClientView(); renderCmsFields(); renderCmsProducts(); renderCmsSizes(); renderCmsBases(); renderCmsToppings();
+      updateCheckoutZoneCircle();
+      showToast('🔄 Catálogo restablecido');
+    }
+
+    // ---------- CANVAS EFFECTS ----------
+    function startHeroCanvas() {
+      const canvas = document.getElementById('heroCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const particles = Array.from({ length: 16 }, (_, i) => ({
+        x: Math.random() * 800, y: Math.random() * 320,
+        r: Math.random() * 9 + 11, vy: -(Math.random() * 0.4 + 0.2),
+        vx: (Math.random() - 0.5) * 0.3, op: Math.random() * 0.28 + 0.14,
+        emoji: ['🍓', '✨', '💗'][i % 3]
+      }));
+      function resize() { canvas.width = canvas.offsetWidth || 600; canvas.height = canvas.offsetHeight || 140; }
+      resize();
+      window.addEventListener('resize', resize);
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy;
+          if (p.y < -25) p.y = canvas.height + 20;
+          if (p.x < -25) p.x = canvas.width + 20;
+          if (p.x > canvas.width + 25) p.x = -20;
+          ctx.globalAlpha = p.op;
+          ctx.font = `${p.r}px sans-serif`;
+          ctx.fillText(p.emoji, p.x, p.y);
+        });
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(tick);
+      }
+      tick();
+      startLogoOrbitCanvas();
+    }
+
+    function startLogoOrbitCanvas() {
+      const canvas = document.getElementById('logoOrbitCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      let angle = 0;
+      function drawOrbit() {
+        const w = canvas.width, h = canvas.height;
+        const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 10;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.save();
+        ctx.setLineDash([7, 7]);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, angle, angle + Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        for (let i = 0; i < 3; i++) {
+          const a = angle + (i * Math.PI * 2) / 3;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = i === 0 ? '#fde2e9' : '#ffffff';
+          ctx.fill();
+        }
+        angle += 0.022;
+        requestAnimationFrame(drawOrbit);
+      }
+      drawOrbit();
+    }
+
+    function launchCelebrationCanvas() {
+      const canvas = document.getElementById('celebrationCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      canvas.classList.remove('hidden');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const pieces = Array.from({ length: 60 }, (_, i) => ({
+        x: canvas.width / 2 + (Math.random() - 0.5) * 180, y: canvas.height / 2,
+        vx: (Math.random() - 0.5) * 13, vy: -Math.random() * 14 - 4,
+        life: 75, emoji: i % 4 === 0 ? '🍓' : null,
+        color: ['#e11d48', '#f46794', '#fbc5d4', '#f59e0b'][i % 4]
+      }));
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let alive = false;
+        pieces.forEach(p => {
+          if (p.life <= 0) return;
+          alive = true;
+          p.x += p.vx; p.y += p.vy; p.vy += 0.42; p.life--;
+          ctx.globalAlpha = Math.max(0, p.life / 75);
+          if (p.emoji) { ctx.font = '20px sans-serif'; ctx.fillText(p.emoji, p.x, p.y); }
+          else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 9, 9); }
+        });
+        if (alive) requestAnimationFrame(frame);
+        else canvas.classList.add('hidden');
+      }
+      frame();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      switchView('client');
+      try { startHeroCanvas(); } catch (_err) {}
+      safeIcons();
+    });
+  </script>
+</body>
+</html>
