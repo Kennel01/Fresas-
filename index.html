@@ -494,6 +494,9 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="selectAllActiveOrders()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3.5 py-2 rounded-full">Activos</button>
+            <button type="button" onclick="deleteDeliveredOrders()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold px-3.5 py-2 rounded-full border border-rose-200 flex items-center gap-1.5">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar entregados (<span id="deliveredCountLabel">0</span>)
+            </button>
             <button type="button" id="generateRouteBtn" onclick="generateRouteFromSelection()" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2 rounded-full items-center gap-1.5 shadow-sm">
               <i data-lucide="route" class="w-3.5 h-3.5"></i> Generar ruta
             </button>
@@ -1925,8 +1928,11 @@
       const selectedCount = state.selectedOrderIds.length;
       if (bar && badge) {
         badge.textContent = selectedCount;
-        bar.classList.toggle('hidden', selectedCount === 0);
       }
+      const deliveredCountLabel = document.getElementById('deliveredCountLabel');
+      const deliveredCount = state.orders.filter(o => o.status === 'Entregado').length;
+      if (deliveredCountLabel) deliveredCountLabel.textContent = deliveredCount;
+      if (bar) bar.classList.toggle('hidden', selectedCount === 0 && deliveredCount === 0);
       if (genBtn) {
         const showRoute = selectedCount >= 2;
         genBtn.classList.toggle('hidden', !showRoute);
@@ -1941,7 +1947,9 @@
         { key: 'Entregado', label: '✅ Entregado', active: 'bg-emerald-600 text-white border-emerald-600' }
       ];
 
-      list.innerHTML = state.orders.map(o => {
+      const activeOrders = state.orders.filter(o => o.status !== 'Entregado');
+      list.innerHTML = activeOrders.length
+        ? activeOrders.map(o => {
         const checked = state.selectedOrderIds.includes(o.id);
         return `
           <div class="bg-white rounded-[2rem] border-2 ${checked ? 'border-fresa-500 shadow-card' : 'border-slate-200'} p-4 space-y-3 transition-all">
@@ -1982,13 +1990,15 @@
 
             <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <a href="tel:+502${o.phone}" class="px-3 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">📞 Llamar</a>
+              <button type="button" onclick="deleteOrder(${o.id})" class="px-3 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">🗑 Eliminar</button>
               <button type="button" onclick="sendSingleOrderToDriver(${o.id})" class="flex-1 bg-slate-900 hover:bg-fresa-600 text-white text-xs font-bold py-2 px-3.5 rounded-full flex items-center justify-center gap-1.5 transition-colors active:scale-95">
                 <i data-lucide="bike" class="w-3.5 h-3.5"></i> Enviar a repartidor
               </button>
             </div>
           </div>
         `;
-      }).join('');
+      }).join('')
+        : '<div class="md:col-span-2 bg-white rounded-[2rem] border border-slate-200 p-8 text-center text-sm text-slate-500">No hay pedidos activos. Los pedidos entregados pueden eliminarse con el botón rojo.</div>';
       safeIcons();
     }
 
@@ -2034,12 +2044,78 @@
       const o = state.orders.find(x => x.id === id);
       if (!o) return;
       o.status = status;
+      if (status === 'Entregado') {
+        state.selectedOrderIds = state.selectedOrderIds.filter(selectedId => Number(selectedId) !== Number(id));
+      }
       saveState();
       await syncOrderToSupabase(o);
       renderAdminOrders();
       renderDriverView();
       renderAdminStats();
       showToast(`Pedido #${id} → ${status}`);
+    }
+
+    async function deleteOrder(id) {
+      const order = state.orders.find(o => Number(o.id) === Number(id));
+      if (!order) return;
+      if (!window.confirm(`¿Eliminar el pedido #${order.id} de ${order.customer}?`)) return;
+
+      state.orders = state.orders.filter(o => Number(o.id) !== Number(id));
+      state.selectedOrderIds = state.selectedOrderIds.filter(selectedId => Number(selectedId) !== Number(id));
+      writeLocalBackup(state);
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient
+          .from(SUPABASE_ORDERS_TABLE)
+          .delete()
+          .eq('id', id);
+        if (error) {
+          setSupabaseStatus('fallback', `No se pudo eliminar en Supabase (${error.code || 'error'})`);
+          showToast(`Pedido #${id} eliminado localmente, pero no en Supabase`, 'error');
+        } else {
+          setSupabaseStatus('connected', 'Supabase: pedido eliminado');
+          showToast(`🗑 Pedido #${id} eliminado`);
+        }
+      } else {
+        showToast(`🗑 Pedido #${id} eliminado localmente`);
+      }
+
+      saveState();
+      renderAdminOrders();
+      renderDriverView();
+      renderAdminStats();
+    }
+
+    async function deleteDeliveredOrders() {
+      const delivered = state.orders.filter(o => o.status === 'Entregado');
+      if (!delivered.length) return showToast('No hay pedidos entregados para eliminar', 'error');
+      if (!window.confirm(`¿Eliminar permanentemente ${delivered.length} pedido(s) entregado(s)?`)) return;
+
+      const deliveredIds = delivered.map(o => Number(o.id));
+      state.orders = state.orders.filter(o => o.status !== 'Entregado');
+      state.selectedOrderIds = state.selectedOrderIds.filter(id => !deliveredIds.includes(Number(id)));
+      writeLocalBackup(state);
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient
+          .from(SUPABASE_ORDERS_TABLE)
+          .delete()
+          .in('id', deliveredIds);
+        if (error) {
+          setSupabaseStatus('fallback', `No se pudieron eliminar en Supabase (${error.code || 'error'})`);
+          showToast('Entregados eliminados localmente, pero no en Supabase', 'error');
+        } else {
+          setSupabaseStatus('connected', 'Supabase: pedidos entregados eliminados');
+          showToast(`🗑 ${delivered.length} pedido(s) entregado(s) eliminado(s)`);
+        }
+      } else {
+        showToast(`🗑 ${delivered.length} pedido(s) entregado(s) eliminado(s) localmente`);
+      }
+
+      saveState();
+      renderAdminOrders();
+      renderDriverView();
+      renderAdminStats();
     }
 
     function getDriverLink() {
